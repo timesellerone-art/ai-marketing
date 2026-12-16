@@ -1,12 +1,12 @@
+import { Muxer, ArrayBufferTarget } from 'mp4-muxer';
 import { formatCoverHeadline } from './coverHeadline';
 import { toTtsSpeechText } from './ttsPronunciation';
 
 /**
  * 브라우저 자체 숏폼 영상 합성 엔진 (Browser-Side Short Video Maker with TTS Sync)
- * - 외부 유료 API나 서버 부하 없이, HTML5 Canvas, Web Audio API, MediaRecorder API를 사용하여 브라우저에서 직접 고해상도 영상을 합성합니다.
- * - 720x1280 (세로형 16:9) 고해상도 규격을 지원합니다.
- * - OpenAI TTS 고품질 오디오 데이터가 유입되면 AudioContext로 사전에 해독하여 각 씬별 정확한 재생 시간에 맞추어 줌인 Ken Burns 애니메이션과 자막 싱크를 맞춥니다.
- * - 만약 OpenAI TTS 키가 없거나 실패 시에는 브라우저 내장 한국어 음성(speechSynthesis) 또는 장면당 3.5초의 자동 타이머로 매끄럽게 폴백 처리합니다.
+ * - WebCodecs (H.264 + AAC) + mp4-muxer 로 인스타/유튜브/틱톡 호환 표준 MP4를 생성합니다.
+ * - WebCodecs 미지원 환경에서만 MediaRecorder (video/mp4 우선) 로 폴백합니다.
+ * - OpenAI TTS 오디오를 씬 타임라인에 맞춰 믹싱하고, Ken Burns·자막과 동기화합니다.
  */
 
 export interface VideoMakerScene {
@@ -48,6 +48,8 @@ export async function generateBrowserShortVideo(options: VideoMakerOptions): Pro
   // 1. Web Audio API 초기화 및 MediaStreamDestination 생성 (오디오-비디오 병합 목적)
   const audioCtx = new (window.AudioContext || (window as any).webkitAudioContext)();
   let recorder: MediaRecorder | null = null;
+  let videoEncoder: VideoEncoder | null = null;
+  let audioEncoder: AudioEncoder | null = null;
   let bgmSource: AudioBufferSourceNode | null = null;
   let bgmGain: GainNode | null = null;
   let bgmOscillators: OscillatorNode[] = [];
@@ -190,69 +192,107 @@ export async function generateBrowserShortVideo(options: VideoMakerOptions): Pro
       }
     }
 
-    // 6. 비디오 + 오디오 멀티 트랙 미디어 스트림 생성
-    const canvasStream = canvas.captureStream(fps);
-    const videoTracks = canvasStream.getVideoTracks();
-    const audioTracks = audioDest.stream.getAudioTracks();
+    // 6. WebCodecs H.264+AAC MP4 우선, 미지원 시에만 MediaRecorder(video/mp4) 폴백
+    const webCodecsConfig = await probeWebCodecsMp4(width, height, fps);
+    let useWebCodecs = !!webCodecsConfig;
 
-    // 비디오 트랙과 오디오 트랙을 완전히 병합한 combinedStream 생성
-    const combinedStream = new MediaStream();
-    if (videoTracks.length > 0) {
-      combinedStream.addTrack(videoTracks[0]);
-    }
-    if (audioTracks.length > 0) {
-      combinedStream.addTrack(audioTracks[0]);
-      console.log('[BROWSER VIDEO MAKER] Successfully embedded audio track into combinedStream.');
-    } else {
-      console.warn('[BROWSER VIDEO MAKER] No audio track found in audioDest stream.');
-    }
+    let muxer: Muxer<ArrayBufferTarget> | null = null;
+    let recordingPromise: Promise<Blob> | null = null;
+    const frameDurationUs = Math.round(1e6 / fps);
 
-    // 브라우저별 호환 mimeType 결정 (오디오 전송 지원 최적화)
-    let mimeType = 'video/webm;codecs=vp9,opus';
-    if (!MediaRecorder.isTypeSupported(mimeType)) {
-      mimeType = 'video/webm;codecs=vp8,opus';
-    }
-    if (!MediaRecorder.isTypeSupported(mimeType)) {
-      mimeType = 'video/webm;codecs=vp9';
-    }
-    if (!MediaRecorder.isTypeSupported(mimeType)) {
-      mimeType = 'video/webm;codecs=vp8';
-    }
-    if (!MediaRecorder.isTypeSupported(mimeType)) {
-      mimeType = 'video/webm';
-    }
+    if (useWebCodecs && webCodecsConfig) {
+      try {
+        onProgress?.('H.264 / AAC MP4 인코더 초기화 중...');
+        const target = new ArrayBufferTarget();
+        muxer = new Muxer({
+          target,
+          video: {
+            codec: 'avc',
+            width,
+            height,
+            frameRate: fps,
+          },
+          audio: {
+            codec: 'aac',
+            numberOfChannels: 2,
+            sampleRate: webCodecsConfig.sampleRate,
+          },
+          fastStart: 'in-memory',
+          firstTimestampBehavior: 'offset',
+        });
 
-    console.log(`[BROWSER VIDEO MAKER] Selected recording MIME type: ${mimeType}`);
+        videoEncoder = new VideoEncoder({
+          output: (chunk, meta) => muxer!.addVideoChunk(chunk, meta),
+          error: (err) => console.error('[BROWSER VIDEO MAKER] VideoEncoder error:', err),
+        });
+        videoEncoder.configure(webCodecsConfig.videoConfig);
 
-    const chunks: Blob[] = [];
-    recorder = new MediaRecorder(combinedStream, mimeType ? { mimeType } : undefined);
+        audioEncoder = new AudioEncoder({
+          output: (chunk, meta) => muxer!.addAudioChunk(chunk, meta),
+          error: (err) => console.error('[BROWSER VIDEO MAKER] AudioEncoder error:', err),
+        });
+        audioEncoder.configure(webCodecsConfig.audioConfig);
 
-    recorder.ondataavailable = (e) => {
-      if (e.data && e.data.size > 0) {
-        chunks.push(e.data);
+        onProgress?.('TTS·BGM 오디오 트랙 믹싱 중...');
+        const mixedAudio = await mixScenesToAudioBuffer(
+          webCodecsConfig.sampleRate,
+          totalDuration,
+          sceneDurations,
+          audioBuffers,
+          bgmBuffer
+        );
+        await encodeAudioBufferAac(audioEncoder, mixedAudio);
+        console.log('[BROWSER VIDEO MAKER] WebCodecs MP4 session ready', {
+          videoCodec: webCodecsConfig.videoConfig.codec,
+          sampleRate: webCodecsConfig.sampleRate,
+        });
+      } catch (webCodecsErr) {
+        console.warn('[BROWSER VIDEO MAKER] WebCodecs init failed, falling back to MediaRecorder:', webCodecsErr);
+        useWebCodecs = false;
+        try { videoEncoder?.close(); } catch (_) {}
+        try { audioEncoder?.close(); } catch (_) {}
+        videoEncoder = null;
+        audioEncoder = null;
+        muxer = null;
       }
-    };
+    }
 
-    const recordingPromise = new Promise<Blob>((resolve, reject) => {
-      if (!recorder) return reject(new Error('MediaRecorder가 초기화되지 않았습니다.'));
-      recorder.onstop = () => {
-        const videoBlob = new Blob(chunks, { type: mimeType || 'video/webm' });
-        resolve(videoBlob);
+    if (!useWebCodecs) {
+      const canvasStream = canvas.captureStream(fps);
+      const combinedStream = new MediaStream();
+      canvasStream.getVideoTracks().forEach((track) => combinedStream.addTrack(track));
+      audioDest.stream.getAudioTracks().forEach((track) => combinedStream.addTrack(track));
+
+      const mimeType = pickMediaRecorderMp4Mime();
+      console.log(`[BROWSER VIDEO MAKER] WebCodecs unavailable — MediaRecorder fallback: ${mimeType || '(browser default)'}`);
+
+      const chunks: Blob[] = [];
+      recorder = new MediaRecorder(
+        combinedStream,
+        mimeType && MediaRecorder.isTypeSupported(mimeType) ? { mimeType } : undefined
+      );
+      recorder.ondataavailable = (e) => {
+        if (e.data && e.data.size > 0) chunks.push(e.data);
       };
-      recorder.onerror = (err) => reject(err);
-    });
+      recordingPromise = new Promise<Blob>((resolve, reject) => {
+        if (!recorder) return reject(new Error('MediaRecorder가 초기화되지 않았습니다.'));
+        recorder.onstop = () => {
+          resolve(new Blob(chunks, { type: 'video/mp4' }));
+        };
+        recorder.onerror = (err) => reject(err);
+      });
+    }
 
-    // 7. 레코더 시작 전 AudioContext resume 처리 및 녹음 시작
+    // 7. 타임라인 매핑 — WebCodecs는 가상 시계(0초 시작), MediaRecorder는 AudioContext 절대 시각
     if (audioCtx.state === 'suspended') {
       await audioCtx.resume();
     }
-    if (recorder.state !== 'recording') {
+    if (recorder && recorder.state !== 'recording') {
       recorder.start();
     }
 
-    // 이제 오디오가 실제로 예약 재생되는 타임라인을 audioCtx.currentTime 단일 시계 기준의 절대 시간으로 정교하게 매핑
     const sceneTimeRanges: { startTime: number; endTime: number; duration: number }[] = [];
-    const baseScheduledTime = audioCtx.currentTime + 0.05; // 오디오 버퍼 가동을 위한 0.05초 안전 딜레이
+    const baseScheduledTime = useWebCodecs ? 0 : audioCtx.currentTime + 0.05;
     let accumulatedTime = baseScheduledTime;
 
     for (let i = 0; i < scenes.length; i++) {
@@ -266,47 +306,49 @@ export async function generateBrowserShortVideo(options: VideoMakerOptions): Pro
         duration: sceneDur
       });
 
-      // 실제 오디오 재생 예약
-      const buffer = audioBuffers[i];
-      if (buffer) {
-        const source = audioCtx.createBufferSource();
-        source.buffer = buffer;
-        source.connect(audioDest);
-        source.connect(audioCtx.destination); // 로컬 스피커 미리듣기 동시 출력
-        source.start(startTime);
+      if (!useWebCodecs) {
+        const buffer = audioBuffers[i];
+        if (buffer) {
+          const source = audioCtx.createBufferSource();
+          source.buffer = buffer;
+          source.connect(audioDest);
+          source.connect(audioCtx.destination);
+          source.start(startTime);
+        }
       }
 
       accumulatedTime = endTime;
     }
 
-    console.log('[BROWSER VIDEO MAKER] Scheduled timeline ranges (Single Clock System):', {
+    console.log('[BROWSER VIDEO MAKER] Scheduled timeline ranges:', {
+      useWebCodecs,
       baseScheduledTime,
       sceneTimeRanges
     });
 
-    // ** 배경음악 믹싱: ambient.mp3 우선, 없으면 부드러운 로파이 앰비언트 코드 패드 폴백 **
-    bgmGain = audioCtx.createGain();
-    bgmGain.gain.setValueAtTime(0.22, audioCtx.currentTime);
-    bgmGain.connect(audioDest);
-    bgmGain.connect(audioCtx.destination);
+    if (!useWebCodecs) {
+      bgmGain = audioCtx.createGain();
+      bgmGain.gain.setValueAtTime(0.22, audioCtx.currentTime);
+      bgmGain.connect(audioDest);
+      bgmGain.connect(audioCtx.destination);
 
-    if (bgmBuffer) {
-      bgmSource = audioCtx.createBufferSource();
-      bgmSource.buffer = bgmBuffer;
-      bgmSource.loop = true;
-      bgmSource.connect(bgmGain);
-      bgmSource.start(baseScheduledTime);
-      console.log('[BROWSER VIDEO MAKER] Mixing ambient.mp3 BGM at gain 0.22');
-    } else {
-      bgmOscillators = setupLofiAmbientPad(audioCtx, bgmGain, totalDuration, baseScheduledTime);
-      console.log('[BROWSER VIDEO MAKER] Mixing lo-fi ambient pad fallback BGM at gain 0.22');
-    }
+      if (bgmBuffer) {
+        bgmSource = audioCtx.createBufferSource();
+        bgmSource.buffer = bgmBuffer;
+        bgmSource.loop = true;
+        bgmSource.connect(bgmGain);
+        bgmSource.start(baseScheduledTime);
+        console.log('[BROWSER VIDEO MAKER] Mixing ambient.mp3 BGM at gain 0.22');
+      } else {
+        bgmOscillators = setupLofiAmbientPad(audioCtx, bgmGain, totalDuration, baseScheduledTime);
+        console.log('[BROWSER VIDEO MAKER] Mixing lo-fi ambient pad fallback BGM at gain 0.22');
+      }
 
-    // 영상 종료 1.5초 전부터 배경음악 페이드아웃
-    const fadeOutStart = baseScheduledTime + totalDuration - 1.5;
-    if (fadeOutStart > baseScheduledTime) {
-      bgmGain.gain.setValueAtTime(0.22, fadeOutStart);
-      bgmGain.gain.linearRampToValueAtTime(0, baseScheduledTime + totalDuration);
+      const fadeOutStart = baseScheduledTime + totalDuration - 1.5;
+      if (fadeOutStart > baseScheduledTime) {
+        bgmGain.gain.setValueAtTime(0.22, fadeOutStart);
+        bgmGain.gain.linearRampToValueAtTime(0, baseScheduledTime + totalDuration);
+      }
     }
 
     let lastTriggeredSceneIdx = -1;
@@ -333,13 +375,13 @@ export async function generateBrowserShortVideo(options: VideoMakerOptions): Pro
     for (let frameIndex = 0; frameIndex < totalFrames; frameIndex++) {
       const targetTime = (frameIndex / fps) * 1000; // 밀리초 단위 목표 시간
 
-      // 현재 실제 경과한 시간이 목표 시간(targetTime)에 도달할 때까지 대기하여 비디오 프레임과 오디오 플레이백 싱크를 실시간으로 동기화
-      while (performance.now() - startTime < targetTime) {
-        await new Promise((resolve) => requestAnimationFrame(resolve));
+      if (!useWebCodecs) {
+        while (performance.now() - startTime < targetTime) {
+          await new Promise((resolve) => requestAnimationFrame(resolve));
+        }
       }
 
-      // 매 프레임마다 현재 audioCtx.currentTime 값을 직접 취득하여 장면 선택의 유일한 시계로 사용 (음성-화면 100% 동기화)
-      const nowClock = audioCtx.currentTime;
+      const nowClock = useWebCodecs ? frameIndex / fps : audioCtx.currentTime;
 
       // 현재 경과 시간에 부합하는 씬 탐색
       let currentSceneIdx = 0;
@@ -390,7 +432,14 @@ export async function generateBrowserShortVideo(options: VideoMakerOptions): Pro
       const fadeEase = 1 - Math.pow(1 - fadeLinear, 3); // ease-out
       const textSlideY = (1 - fadeEase) * 36;
 
-      syncSceneVideo(loadedVideos, currentSceneIdx, timeInScene);
+      if (useWebCodecs) {
+        const activeVid = loadedVideos[currentSceneIdx];
+        if (activeVid && activeVid.duration && Number.isFinite(activeVid.duration) && activeVid.duration > 0) {
+          await seekVideoElement(activeVid, timeInScene % activeVid.duration);
+        }
+      } else {
+        syncSceneVideo(loadedVideos, currentSceneIdx, timeInScene);
+      }
 
       // 레이아웃 영역 고정: 상단 배너 / 중앙 카드 / 하단 자막 완전 분리
       const CARD_SIZE = 900;
@@ -576,20 +625,58 @@ export async function generateBrowserShortVideo(options: VideoMakerOptions): Pro
       ctx.fill();
       ctx.restore();
 
-      await new Promise((resolve) => requestAnimationFrame(resolve));
+      if (useWebCodecs && videoEncoder && videoEncoder.state === 'configured') {
+        while (videoEncoder.encodeQueueSize > 8) {
+          await new Promise<void>((resolve) => {
+            videoEncoder!.ondequeue = () => resolve();
+          });
+        }
+        const timestamp = frameIndex * frameDurationUs;
+        const frame = new VideoFrame(canvas, {
+          timestamp,
+          duration: frameDurationUs,
+          alpha: 'discard',
+        });
+        videoEncoder.encode(frame, { keyFrame: frameIndex % (fps * 2) === 0 });
+        frame.close();
+      } else {
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+      }
     }
 
-    // 9. 녹화 종료 및 비디오 Blob 대기
-    onProgress?.('숏폼 동영상 합성 완료 및 인코딩 중...');
+    // 9. MP4 패키징 완료
+    onProgress?.('숏폼 동영상 합성 완료 및 MP4 패키징 중...');
     
     if (!ttsAudios && typeof window !== 'undefined' && window.speechSynthesis) {
-      window.speechSynthesis.cancel(); // 폴백 TTS 음성 재생 클리어
+      window.speechSynthesis.cancel();
     }
 
-    if (recorder && recorder.state !== 'inactive') {
-      recorder.stop();
+    let finalVideoBlob: Blob;
+    if (useWebCodecs && muxer && videoEncoder && audioEncoder) {
+      await videoEncoder.flush();
+      await audioEncoder.flush();
+      muxer.finalize();
+      const buffer = muxer.target.buffer;
+      if (!buffer) {
+        throw new Error('MP4 muxer가 버퍼를 생성하지 못했습니다.');
+      }
+      finalVideoBlob = new Blob([buffer], { type: 'video/mp4' });
+      try { videoEncoder.close(); } catch (_) {}
+      try { audioEncoder.close(); } catch (_) {}
+      videoEncoder = null;
+      audioEncoder = null;
+    } else {
+      if (recorder && recorder.state !== 'inactive') {
+        recorder.stop();
+      }
+      if (!recordingPromise) {
+        throw new Error('영상 인코더를 초기화하지 못했습니다.');
+      }
+      finalVideoBlob = await recordingPromise;
+      if (finalVideoBlob.type !== 'video/mp4') {
+        finalVideoBlob = new Blob([finalVideoBlob], { type: 'video/mp4' });
+      }
     }
-    const finalVideoBlob = await recordingPromise;
     onProgress?.('100%');
     return finalVideoBlob;
 
@@ -624,6 +711,13 @@ export async function generateBrowserShortVideo(options: VideoMakerOptions): Pro
         recorder.stop();
       }
     } catch (e) {}
+
+    try {
+      if (videoEncoder && videoEncoder.state !== 'closed') videoEncoder.close();
+    } catch (_) {}
+    try {
+      if (audioEncoder && audioEncoder.state !== 'closed') audioEncoder.close();
+    } catch (_) {}
 
     try {
       if (audioCtx && audioCtx.state !== 'closed') {
@@ -1010,7 +1104,7 @@ function getShortSubtitleChunks(text: string): string[] {
  * Cmaj7 → Am7 → Fmaj7 → G6, 저음 sine + 로우패스, 성우를 가리지 않는 잔잔한 톤
  */
 function setupLofiAmbientPad(
-  audioCtx: AudioContext,
+  audioCtx: BaseAudioContext,
   destination: AudioNode,
   totalDuration: number,
   startAt: number
@@ -1059,4 +1153,217 @@ function setupLofiAmbientPad(
   }
 
   return oscillators;
+}
+
+type WebCodecsMp4Config = {
+  videoConfig: VideoEncoderConfig;
+  audioConfig: AudioEncoderConfig;
+  sampleRate: number;
+};
+
+function isWebCodecsAvailable(): boolean {
+  return (
+    typeof VideoEncoder !== 'undefined' &&
+    typeof AudioEncoder !== 'undefined' &&
+    typeof VideoFrame !== 'undefined' &&
+    typeof AudioData !== 'undefined' &&
+    typeof VideoEncoder.isConfigSupported === 'function' &&
+    typeof AudioEncoder.isConfigSupported === 'function'
+  );
+}
+
+async function probeWebCodecsMp4(
+  width: number,
+  height: number,
+  fps: number
+): Promise<WebCodecsMp4Config | null> {
+  if (!isWebCodecsAvailable()) return null;
+
+  const videoCodecs = ['avc1.4d002a', 'avc1.42001f', 'avc1.4d0028', 'avc1.640028'];
+  const hwModes: Array<VideoEncoderConfig['hardwareAcceleration'] | undefined> = [
+    'prefer-hardware',
+    'prefer-software',
+    undefined,
+  ];
+  const sampleRates = [48000, 44100];
+
+  let audioConfig: AudioEncoderConfig | null = null;
+  let sampleRate = 48000;
+  for (const rate of sampleRates) {
+    const cfg: AudioEncoderConfig = {
+      codec: 'mp4a.40.2',
+      numberOfChannels: 2,
+      sampleRate: rate,
+      bitrate: 128000,
+    };
+    try {
+      const support = await AudioEncoder.isConfigSupported(cfg);
+      if (support.supported) {
+        audioConfig = (support.config as AudioEncoderConfig) || cfg;
+        sampleRate = audioConfig.sampleRate || rate;
+        break;
+      }
+    } catch (_) {}
+  }
+  if (!audioConfig) return null;
+
+  for (const codec of videoCodecs) {
+    for (const hw of hwModes) {
+      const cfg: VideoEncoderConfig = {
+        codec,
+        width,
+        height,
+        bitrate: 5_000_000,
+        framerate: fps,
+        latencyMode: 'quality',
+        avc: { format: 'avc' },
+        ...(hw ? { hardwareAcceleration: hw } : {}),
+      };
+      try {
+        const support = await VideoEncoder.isConfigSupported(cfg);
+        if (support.supported) {
+          return {
+            videoConfig: (support.config as VideoEncoderConfig) || cfg,
+            audioConfig,
+            sampleRate,
+          };
+        }
+      } catch (_) {}
+    }
+  }
+  return null;
+}
+
+function pickMediaRecorderMp4Mime(): string | undefined {
+  const candidates = [
+    'video/mp4;codecs=avc1.4d002a,mp4a.40.2',
+    'video/mp4;codecs=avc1.42001f,mp4a.40.2',
+    'video/mp4;codecs=avc1,mp4a.40.2',
+    'video/mp4',
+  ];
+  for (const mime of candidates) {
+    try {
+      if (typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported(mime)) {
+        return mime;
+      }
+    } catch (_) {}
+  }
+  return undefined;
+}
+
+async function mixScenesToAudioBuffer(
+  sampleRate: number,
+  totalDuration: number,
+  sceneDurations: number[],
+  audioBuffers: (AudioBuffer | null)[],
+  bgmBuffer: AudioBuffer | null
+): Promise<AudioBuffer> {
+  const length = Math.max(1, Math.ceil(sampleRate * Math.max(totalDuration, 0.1)));
+  const offline = new OfflineAudioContext(2, length, sampleRate);
+
+  let t = 0;
+  for (let i = 0; i < sceneDurations.length; i++) {
+    const buf = audioBuffers[i];
+    if (buf) {
+      const src = offline.createBufferSource();
+      src.buffer = buf;
+      src.connect(offline.destination);
+      src.start(t);
+    }
+    t += sceneDurations[i];
+  }
+
+  const bgmGain = offline.createGain();
+  bgmGain.gain.setValueAtTime(0.22, 0);
+  const fadeStart = Math.max(0, totalDuration - 1.5);
+  bgmGain.gain.setValueAtTime(0.22, fadeStart);
+  bgmGain.gain.linearRampToValueAtTime(0, Math.max(totalDuration, 0.05));
+  bgmGain.connect(offline.destination);
+
+  if (bgmBuffer) {
+    const src = offline.createBufferSource();
+    src.buffer = bgmBuffer;
+    src.loop = true;
+    src.connect(bgmGain);
+    src.start(0);
+    src.stop(Math.max(totalDuration, 0.05));
+  } else {
+    setupLofiAmbientPad(offline, bgmGain, totalDuration, 0);
+  }
+
+  return offline.startRendering();
+}
+
+async function encodeAudioBufferAac(encoder: AudioEncoder, buffer: AudioBuffer): Promise<void> {
+  const channels = Math.min(2, Math.max(1, buffer.numberOfChannels));
+  const sampleRate = buffer.sampleRate;
+  const frameCount = buffer.length;
+  const chunkFrames = 1024;
+  const chData: Float32Array[] = [];
+  for (let c = 0; c < channels; c++) {
+    chData.push(buffer.getChannelData(Math.min(c, buffer.numberOfChannels - 1)));
+  }
+  if (channels === 2 && buffer.numberOfChannels === 1) {
+    chData[1] = chData[0];
+  }
+
+  for (let offset = 0; offset < frameCount; offset += chunkFrames) {
+    while (encoder.encodeQueueSize > 8) {
+      await new Promise<void>((resolve) => {
+        encoder.ondequeue = () => resolve();
+      });
+    }
+    const frames = Math.min(chunkFrames, frameCount - offset);
+    const planar = new Float32Array(frames * channels);
+    for (let c = 0; c < channels; c++) {
+      planar.set(chData[c].subarray(offset, offset + frames), c * frames);
+    }
+    const audioData = new AudioData({
+      format: 'f32-planar',
+      sampleRate,
+      numberOfFrames: frames,
+      numberOfChannels: channels,
+      timestamp: Math.round((offset / sampleRate) * 1e6),
+      data: planar,
+    });
+    encoder.encode(audioData);
+    audioData.close();
+  }
+}
+
+function seekVideoElement(video: HTMLVideoElement, time: number): Promise<void> {
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      video.removeEventListener('seeked', finish);
+      resolve();
+    };
+
+    if (!Number.isFinite(time)) {
+      finish();
+      return;
+    }
+
+    const maxT = Number.isFinite(video.duration) && video.duration > 0 ? video.duration - 0.001 : time;
+    const clamped = Math.max(0, Math.min(time, maxT));
+    if (Math.abs(video.currentTime - clamped) < 0.025) {
+      finish();
+      return;
+    }
+
+    const timer = window.setTimeout(finish, 160);
+    video.addEventListener('seeked', () => {
+      window.clearTimeout(timer);
+      finish();
+    });
+    try {
+      video.pause();
+      video.currentTime = clamped;
+    } catch (_) {
+      window.clearTimeout(timer);
+      finish();
+    }
+  });
 }

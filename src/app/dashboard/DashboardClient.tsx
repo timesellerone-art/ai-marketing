@@ -481,7 +481,7 @@ export default function DashboardClient({ workspace, initialPosts }: DashboardCl
         }
       });
 
-      const extension = blob.type.includes('mp4') ? '.mp4' : '.webm';
+      const extension = '.mp4';
       setVideoExtensions(prev => ({ ...prev, [postId]: extension }));
       const url = URL.createObjectURL(blob);
       setVideoUrls(prev => ({ ...prev, [postId]: url }));
