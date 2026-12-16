@@ -1,0 +1,21 @@
+﻿---
+description: 1인 기업 자율 홍보 멀티 에이전트 시스템 개발 규칙
+globs: src/lib/agents/**/*, src/lib/marketing/**/*, src/app/api/cron/marketing/**/*, src/app/admin/marketing/**/*
+---
+
+# 자율 홍보 멀티 에이전트 개발 핵심 원칙
+
+1. **비동기 상태 기반 파이프라인 (Vercel 타임아웃 방지):**
+   - 한 번의 API 요청에서 모든 단계를 동기 실행하지 않는다.
+   - marketing_posts 테이블의 status 컬럼('pending' -> 'drafted' -> 'approved' -> 'published')을 기준으로 한 번에 1단계씩 처리해 서버리스 제한 시간을 넘기지 않도록 설계한다.
+2. **Gemini API Structured Outputs 강제:**
+   - @google/genai SDK를 사용하며, 에이전트 간 데이터 전달 시 정규식 파싱 대신 esponseSchema를 지정해 정확한 JSON 구조로 응답받는다.
+3. **비평가 에이전트(Critic) 재작성 루프:**
+   - critic_score가 80점 미만이면 감점 사유(critic_feedback)를 포함해 copywriter에게 재작성을 요청한다 (evision_count 최대 2회 제한).
+   - 금칙어("무조건", "100% 보장", "지금 바로 가입")와 AI 특유의 기계적 말투("~에 대해 알아보겠습니다")를 엄격히 감점한다.
+4. **안전 등급별 배포 분리:**
+   - 웹사이트(/guide/[slug]), Threads, Instagram은 공식 API로 자동 발행한다.
+   - 네이버 카페·블로그는 절대 자동화/크롤링을 구현하지 않고, /admin/marketing 대시보드에서 [원클릭 복사]할 수 있는 대기열 UI로만 제공한다.
+5. **빌드 및 푸시 제한:**
+   - 코드 생성 및 수정 후 터미널에서 
+pm run build 또는 git push를 임의로 실행하지 않는다.

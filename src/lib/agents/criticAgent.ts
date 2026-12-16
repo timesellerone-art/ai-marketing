@@ -1,0 +1,199 @@
+import { GoogleGenAI } from '@google/genai';
+import { supabaseAdmin } from '../supabase/admin';
+import { CriticGeminiSchema } from '../marketing/types';
+import type { CriticOutput, MarketingPost } from '../marketing/types';
+
+/**
+ * 비평가 검수 에이전트 3 (Critic)
+ * 
+ * 카피라이터 에이전트가 작성한 원고 초안을 브랜드 가이드라인 및 검수 원칙에 맞춰 채점(100점 만점)합니다.
+ * - 금칙어 검출 (워크스페이스별 forbidden_words)
+ * - AI 기계적 말투 배제 ("~에 대해 알아보겠습니다", "첫째, 둘째" 등)
+ * - 순수 정보 비율 검증 (독자에게 가치 있는 순수 정보가 80% 이상인지 확인)
+ * 
+ * 80점 미만일 시 감점 사유(critic_feedback) 및 구체적인 수정 지시사항을 리턴하여 재작성 루프를 동작시킵니다.
+ */
+export async function runCriticAgent(
+  workspaceId: string,
+  postDraft: Partial<MarketingPost>
+): Promise<CriticOutput> {
+  // 1. 워크스페이스 정보 조회 (금칙어 확인용)
+  const { data: workspace, error: workspaceError } = await supabaseAdmin
+    .from('workspaces')
+    .select('id, name, forbidden_words, target_audience, value_proposition')
+    .eq('id', workspaceId)
+    .single();
+
+  if (workspaceError || !workspace) {
+    throw new Error(`Workspace not found or failed to fetch: ${workspaceError?.message || 'Unknown error'}`);
+  }
+
+  const forbiddenWords = workspace.forbidden_words || [];
+
+  // 2. 고밀도 데이터 검사를 위한 문자열 병합 (대소문자 구분 없음)
+  const contentSnapshot = [
+    postDraft.seo_title || '',
+    postDraft.seo_content || '',
+    postDraft.threads_body || '',
+    postDraft.threads_first_comment || '',
+    postDraft.naver_title || '',
+    postDraft.naver_content || '',
+    JSON.stringify(postDraft.card_slides || {}),
+    JSON.stringify(postDraft.short_script || {}),
+  ].join('\n');
+
+  // 프로그램적으로 즉각적인 금칙어 하드 매칭 수행 (LLM 오판 방어)
+  const violatedForbiddenWords: string[] = [];
+  for (const word of forbiddenWords) {
+    if (word && contentSnapshot.toLowerCase().includes(word.toLowerCase())) {
+      violatedForbiddenWords.push(word);
+    }
+  }
+
+  // 3. AI 말투 자가 검증 리스트 (LLM에 프롬프트 힌트로 주입)
+  const aiCliches = [
+    '알아보겠습니다',
+    '첫걸음',
+    '혁신적',
+    '획기적',
+    '마법 같은',
+    '첫째로',
+    '마지막으로',
+    '결론적으로',
+    '살펴보겠습니다',
+  ];
+  const detectedCliches: string[] = [];
+  for (const cliche of aiCliches) {
+    if (contentSnapshot.includes(cliche)) {
+      detectedCliches.push(cliche);
+    }
+  }
+
+  // 4. Gemini 호출 설정
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey) {
+    throw new Error('GEMINI_API_KEY is not defined in environment variables.');
+  }
+
+  const ai = new GoogleGenAI({ apiKey });
+  const modelName = process.env.GEMINI_MODEL || 'gemini-3.5-flash';
+
+  const systemInstruction = `
+당신은 엄격하고 냉철한 시각을 가진 최고의 콘텐츠 에디터이자 마케팅 텍스트 비평가(Critic) 에이전트입니다.
+브랜드 이미지와 마케팅 가치 훼손을 방지하기 위해 생성된 원고가 브랜드 가이드라인과 퀄리티 표준을 준수하는지 검수하여 100점 만점으로 평가합니다.
+
+### 평가 원칙 및 감점 가이드라인:
+1. **허위 과장 및 환각 주장 검출 (-30점 / 발견 시):** 고객사의 업종, 타겟 고객층, 가치 제안 및 핵심 소구점(${workspace.value_proposition}) 등의 기초 브랜드 환경 정보에서 밝히지 않은 허위 기능, 가짜 수치(과장된 매출 상승율 등), 지어낸 성공 스토리, 가상의 후기, 꾸며낸 가격 할인 정보 등의 허위 주장(환각 현상)이 발견될 경우, 즉시 -30점을 대폭 감점 처리하십시오.
+2. **금칙어 사용 (-20점 / 발견 건당):** 브랜드 금칙어(${forbiddenWords.join(', ')})가 원고 내에 포함되어 있으면 예외 없이 무조건 대폭 감점하십시오.
+3. **AI 상투적인 어휘 및 기계적 구조 (-10점 / 발견 건당):** 독자의 흥미를 떨어뜨리는 AI 클리셰 말투(예: "~에 대해 알아보겠습니다", "첫째로, 둘째로", "혁신적인", "비약적인", "첫걸음" 등)나 천편일률적인 서술 구조는 감점의 핵심 요인입니다.
+   - **첫 문장 인사 금지:** 본문 첫 문장에 "안녕하세요!", "반갑습니다!", "오늘은 ~ 이야기를 가져왔어요" 등이 기재된 경우 무조건 감점하십시오. 독자의 생생한 고민이나 상황으로 즉각 시작해야 합니다.
+   - **소제목 결론 표현 금지:** 소제목(H2, H3)이나 본문 내에 "글을 마치며", "결론적으로", "마무리하며" 같은 뻔하고 진부한 표현이 들어간 경우 즉시 감점하십시오.
+   - **문미 어미 중복 금지:** 동일한 문장 끝맺음 어미("~하더라고요", "~답니다")가 연달아 2문장 연속 똑같이 끝날 경우(예: "~했답니다. ~했답니다" 또는 "~하더라고요. ~하더라고요") 다양성 결여로 감점하십시오.
+4. **임의 시간 단정 및 문맥 불일치 검출 (-15점 / 발견 시):**
+   - 브랜드 명세에 없는 구체적인 소요 시간(예: "3초 만에", "10초 만에" 등)을 임의로 날조했거나, 본문 주제(예: 원상복구 특약)와 브랜드 해결책(예: 특약 핵심 요약 및 조항 검토)이 어긋나서 1:1로 일관성 있게 일치하지 않는 경우 감점하십시오.
+5. **오탈자 및 제휴 고지 누락 검수 (-10점 / 발견 시):**
+   - 브랜드 고유 단어(이사, 청소, 인터넷, 보험, 렌탈 등)의 철자가 한 글자라도 틀렸거나 변형된 경우(예: 이샤, 정소, 인테넷 등) 감점하십시오.
+   - 브랜드 명세에 '대가성 고지'가 언급되었거나 마케팅 성격의 블로그 글인데 최하단에 투명한 제휴/대가성 고지 문구(1줄 안내)가 누락된 경우 감점하십시오.
+6. **고전환 CTA 앵커 텍스트 검수 (-10점 / 발견 시):**
+   - 마지막에 위치한 행동 촉구(CTA) 마크다운 링크의 앵커 텍스트가 단순히 \`[브랜드명 바로가기]\` 나 \`[링크]\` 등으로 건조하고 상투적으로 쓰여진 경우 감점하십시오. 구체적인 혜택과 행동을 담은 매혹적인 문구여야 합니다.
+7. **네이버 채널 마크다운 기호 사용 검출 (-25점 / 발견 시):**
+   - 네이버 블로그 및 네이버 카페 전용 원고(\`naver_title\`, \`naver_content\`)에 마크다운 기호(\`#\`, \`##\`, \`###\`, \`**\`, \`__\`, \`---\` 등) 또는 마크다운 링크 문법(\`[텍스트](URL)\`)이 단 1개라도 포함되어 있으면 **즉시 -25점을 감점**하고 불합격 처리(80점 미만)하십시오. 반드시 사람이 쓴 것처럼 소제목은 \`■ 소제목\` 또는 \`1. 소제목\`으로만 단정하게 구성해야 하며, 링크는 마크다운이 아닌 생(Raw) URL 주소 한 줄 띄움으로 서술되도록 강력한 수정 피드백을 기술해 주십시오.
+8. **순수 정보 비율 검증 (독자 가치 만족도):** 전체 분량 중 광고나 홍보성 미사여구를 제외하고, 독자가 실제로 배울 점이나 유익함을 느끼는 '순수 고품질 정보'가 최소 80% 이상인지 정성 평가하십시오. 정보 비율이 낮고 뻔한 광고판 원고라면 불합격(80점 미만) 처리하십시오.
+9. **수정 지시사항 기술:** 점수가 80점 미만으로 불합격된 경우, 카피라이터가 해당 내용을 고쳐 합격선에 오를 수 있도록 감점 항목과 "이렇게 수정하라"는 명확한 수정 가이드라인(suggested_modifications)을 항목별로 꼼꼼하게 도출해 주십시오.
+`;
+
+  const prompt = `
+### 브랜드 환경 정보
+- 브랜드명: ${workspace.name}
+- 타겟 고객층: ${workspace.target_audience}
+- 브랜드 가치 제안: ${workspace.value_proposition}
+- 설정된 금칙어 목록: [${forbiddenWords.join(', ')}]
+
+### 프로그램 사전 검사 결과 (참고용)
+${violatedForbiddenWords.length > 0 
+  ? `- [경고] 금칙어 위반 검출: [${violatedForbiddenWords.join(', ')}] (반드시 감점 반영 요망)` 
+  : '- 금칙어 검출 없음'
+}
+${detectedCliches.length > 0 
+  ? `- [주의] 검출된 기계식 말투 의심 단어: [${detectedCliches.join(', ')}] (자연스러운 문장 검토 요망)` 
+  : '- 기계식 상투 단어 검출 없음'
+}
+
+### 검수 대상 원고 스냅샷
+- 블로그 제목: ${postDraft.seo_title || '(비어있음)'}
+- 블로그 본문 (SEO):
+"""
+${postDraft.seo_content || '(비어있음)'}
+"""
+- 스레드 본문: ${postDraft.threads_body || '(비어있음)'}
+- 스레드 첫 댓글: ${postDraft.threads_first_comment || '(비어있음)'}
+- 카드뉴스 슬라이드 내용:
+${JSON.stringify(postDraft.card_slides || {}, null, 2)}
+- 숏폼 대본 내용:
+${JSON.stringify(postDraft.short_script || {}, null, 2)}
+- 네이버 포스트 제목: ${postDraft.naver_title || '(비어있음)'}
+- 네이버 포스트 본문:
+"""
+${postDraft.naver_content || '(비어있음)'}
+"""
+
+### 미션
+위 검수 기준에 부합하도록 엄격하고 현실적인 채점(critic_score) 및 정성 비평 피드백을 수립하고, 정해진 responseSchema JSON 형태로 응답해 주십시오.
+`;
+
+  let response;
+  const modelsToTry = [modelName, 'gemini-1.5-flash', 'gemini-2.5-flash', 'gemini-3.5-flash-lite'];
+  let lastError: any = null;
+
+  // 지수 백오프 잠자기 헬퍼
+  const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+  for (const model of modelsToTry) {
+    let retries = 3;
+    while (retries > 0) {
+      try {
+        console.log(`[GEMINI CALL] Trying model ${model} in critic... (retries left: ${retries - 1})`);
+        response = await ai.models.generateContent({
+          model: model,
+          contents: prompt,
+          config: {
+            systemInstruction,
+            responseMimeType: 'application/json',
+            responseSchema: CriticGeminiSchema,
+            temperature: 0.2, // 비평은 일관되고 냉정해야 하므로 온도 낮게 설정
+          },
+        });
+        if (response && response.text) {
+          break; // 성공 시 내부 루프 탈출
+        }
+      } catch (err: any) {
+        lastError = err;
+        console.warn(`[GEMINI CALL ERROR] Model ${model} failed in critic (retries left: ${retries - 1}):`, err.message || err);
+        retries--;
+        if (retries > 0) {
+          await sleep((3 - retries) * 1000); // 점진적 대기
+        }
+      }
+    }
+    if (response && response.text) {
+      break; // 성공 시 전체 탐색 루프 탈출
+    }
+  }
+
+  if (!response || !response.text) {
+    throw new Error(`모든 Gemini 모델 호출에 실패했습니다 (서버 부하 분산 적용 실패). 마지막 에러: ${lastError?.message || lastError}`);
+  }
+
+  const responseText = response.text;
+  if (!responseText) {
+    throw new Error('Received empty response from Gemini API for critic.');
+  }
+
+  try {
+    const result = JSON.parse(responseText) as CriticOutput;
+    return result;
+  } catch (parseError: any) {
+    throw new Error(`Failed to parse Critic JSON response: ${parseError.message}. Response was: ${responseText}`);
+  }
+}
+export type { CriticOutput };
