@@ -2,7 +2,6 @@ import React from 'react';
 import { supabaseAdmin } from '../../lib/supabase/admin';
 import type { Workspace, MarketingPost } from '../../lib/marketing/types';
 import DashboardClient from './DashboardClient';
-import { LayoutDashboard, Share2, CreditCard, Settings, BookOpen, Building2 } from 'lucide-react';
 
 interface PageProps {
   searchParams: Promise<{
@@ -184,100 +183,11 @@ export default async function DashboardPage({ searchParams }: PageProps) {
 
   const castWorkspace = workspace as Workspace;
   const castPosts = posts as MarketingPost[];
+  void allWorkspaces;
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] flex text-slate-800 font-sans">
-      {/* 5.1 왼쪽 미니 사이드바 */}
-      <aside className="w-64 border-r border-slate-200/80 bg-white flex flex-col justify-between p-6 shadow-[1px_0_3px_rgba(15,23,42,0.02)]">
-        <div className="space-y-8">
-          <div className="flex items-center gap-2">
-            <span className="text-lg font-extrabold text-emerald-600 tracking-tight">
-              AI Marketing Team
-            </span>
-          </div>
-
-          {/* 워크스페이스 셀렉터 */}
-          <div className="space-y-2">
-            <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest block">
-              워크스페이스 목록
-            </label>
-            <div className="space-y-1">
-              {(allWorkspaces || []).map((w) => {
-                const isSelected = w.id === workspaceId;
-                return (
-                  <a
-                    key={w.id}
-                    href={`/dashboard?workspace_id=${w.id}`}
-                    className={`px-3 py-2 rounded-lg text-xs font-semibold flex items-center gap-2 transition ${
-                      isSelected
-                        ? 'bg-emerald-50 text-emerald-700 shadow-sm border border-emerald-100'
-                        : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
-                    }`}
-                  >
-                    <Building2 className={`w-3.5 h-3.5 ${isSelected ? 'text-emerald-600' : 'text-slate-400'}`} />
-                    <span className="truncate">{w.name}</span>
-                  </a>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* 공통 네비게이션 */}
-          <nav className="space-y-2">
-            <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest block">
-              메뉴 관리
-            </label>
-            <div className="space-y-1">
-              <a
-                href={`/dashboard?workspace_id=${workspaceId}`}
-                className="px-3 py-2 rounded-lg text-xs font-semibold flex items-center gap-2 bg-emerald-600 text-white shadow-sm transition"
-              >
-                <LayoutDashboard className="w-3.5 h-3.5" />
-                <span>대시보드 홈</span>
-              </a>
-              <a
-                href={`/dashboard/channels?workspace_id=${workspaceId}`}
-                className="px-3 py-2 rounded-lg text-xs font-semibold flex items-center gap-2 text-slate-600 hover:text-slate-900 hover:bg-slate-50 transition"
-              >
-                <Share2 className="w-3.5 h-3.5 text-slate-400" />
-                <span>소셜 채널 연동</span>
-              </a>
-              <a
-                href={`/dashboard/billing?workspace_id=${workspaceId}`}
-                className="px-3 py-2 rounded-lg text-xs font-semibold flex items-center gap-2 text-slate-600 hover:text-slate-900 hover:bg-slate-50 transition"
-              >
-                <CreditCard className="w-3.5 h-3.5 text-slate-400" />
-                <span>결제 및 플랜 관리</span>
-              </a>
-              <a
-                href={`/dashboard?workspace_id=${workspaceId}&edit_profile=true`}
-                className="px-3 py-2 rounded-lg text-xs font-semibold flex items-center gap-2 text-slate-600 hover:text-slate-900 hover:bg-slate-50 transition cursor-pointer"
-              >
-                <Settings className="w-3.5 h-3.5 text-slate-400" />
-                <span>내 서비스 정보 설정</span>
-              </a>
-              <a
-                href={`/dashboard/manual?workspace_id=${workspaceId}`}
-                className="px-3 py-2 rounded-lg text-xs font-semibold flex items-center gap-2 text-slate-600 hover:text-slate-900 hover:bg-slate-50 transition"
-              >
-                <BookOpen className="w-3.5 h-3.5 text-slate-400" />
-                <span>사용 설명서</span>
-              </a>
-            </div>
-          </nav>
-        </div>
-
-        {/* 사이드바 푸터 브랜드 표시 */}
-        <div className="p-3 bg-slate-50 border border-slate-200/80 rounded-xl text-center text-[10px] text-slate-400 leading-normal">
-          Logged in as<br />
-          <span className="font-semibold text-slate-600">demo@brand.com</span>
-        </div>
-      </aside>
-
-      {/* 5.2 메인 대시보드 컴포넌트 호출 */}
-      <main className="flex-1 overflow-y-auto p-4 lg:p-5 relative z-10">
-        <DashboardClient workspace={castWorkspace} initialPosts={castPosts} />
-      </main>
+    <div className="min-h-screen bg-[#F8FAFC] text-slate-900 font-sans">
+      <DashboardClient workspace={castWorkspace} initialPosts={castPosts} />
     </div>
   );
 }

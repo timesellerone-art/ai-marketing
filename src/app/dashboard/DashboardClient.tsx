@@ -679,20 +679,44 @@ export default function DashboardClient({ workspace, initialPosts }: DashboardCl
       case 'drafted': return 'bg-blue-50 text-blue-700 border border-blue-200/60';
       case 'media_ready': return 'bg-purple-50 text-purple-700 border border-purple-200/60';
       case 'scheduled': return 'bg-indigo-50 text-indigo-700 border border-indigo-200/60';
-      case 'published': return 'bg-emerald-50 text-emerald-700 border border-emerald-200/60';
+      case 'published': return 'bg-indigo-50 text-indigo-700 border border-indigo-200/60';
       case 'failed': return 'bg-rose-50 text-rose-700 border border-rose-200/60';
       default: return 'bg-slate-50 text-slate-700 border border-slate-200/60';
     }
   };
 
+  const wsQuery = `workspace_id=${currentWorkspace.id}`;
+
   return (
-    <div className="space-y-3.5">
+    <div className="min-h-screen bg-[#F8FAFC] text-slate-900">
+      <header className="bg-white/95 backdrop-blur border-b border-slate-200 sticky top-0 z-40">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+          <a href={`/dashboard?${wsQuery}`} className="shrink-0 text-sm sm:text-base font-extrabold tracking-tight text-slate-900">
+            AI Marketing <span className="text-indigo-600">Team</span>
+          </a>
+          <nav className="hidden md:flex items-center gap-1 text-sm font-semibold">
+            <a href={`/dashboard?${wsQuery}`} className="px-3 py-1.5 rounded-lg bg-indigo-50 text-indigo-700">콘텐츠 관리</a>
+            <a href={`/dashboard/channels?${wsQuery}`} className="px-3 py-1.5 rounded-lg text-slate-600 hover:text-indigo-600 hover:bg-slate-50 transition">채널 연동</a>
+            <a href={`/dashboard/billing?${wsQuery}`} className="px-3 py-1.5 rounded-lg text-slate-600 hover:text-indigo-600 hover:bg-slate-50 transition">요금제·결제</a>
+            <a href={`/dashboard/manual?${wsQuery}`} className="px-3 py-1.5 rounded-lg text-slate-600 hover:text-indigo-600 hover:bg-slate-50 transition">사용 가이드</a>
+          </nav>
+          <span className="text-xs font-semibold text-slate-500 truncate max-w-[160px]">{currentWorkspace.name}</span>
+        </div>
+        <div className="md:hidden border-t border-slate-100 px-4 py-2 flex gap-1 overflow-x-auto text-xs font-semibold">
+          <a href={`/dashboard?${wsQuery}`} className="px-3 py-1.5 rounded-lg bg-indigo-50 text-indigo-700 whitespace-nowrap">콘텐츠 관리</a>
+          <a href={`/dashboard/channels?${wsQuery}`} className="px-3 py-1.5 rounded-lg text-slate-600 whitespace-nowrap">채널 연동</a>
+          <a href={`/dashboard/billing?${wsQuery}`} className="px-3 py-1.5 rounded-lg text-slate-600 whitespace-nowrap">요금제·결제</a>
+          <a href={`/dashboard/manual?${wsQuery}`} className="px-3 py-1.5 rounded-lg text-slate-600 whitespace-nowrap">사용 가이드</a>
+        </div>
+      </header>
+
+      <div className="max-w-6xl mx-auto px-4 sm:px-6 py-6 space-y-5">
       {/* 1. 상단 통계 카드 영역 */}
-      <div className="flex flex-col lg:flex-row items-center justify-between gap-4 bg-white border border-slate-200/80 p-4 rounded-xl shadow-[0_1px_3px_rgba(15,23,42,0.04)]">
+      <div className="flex flex-col lg:flex-row items-center justify-between gap-4 bg-white border border-slate-200 p-5 rounded-2xl shadow-sm">
         <div className="flex-1 space-y-0.5">
           <div className="flex items-center gap-2">
             <h2 className="text-base font-bold text-slate-900">{currentWorkspace.name} 대시보드</h2>
-            <span className="bg-emerald-50 text-emerald-700 border border-emerald-200/50 text-[9px] font-bold px-2 py-0.5 rounded tracking-wider uppercase">
+            <span className="bg-indigo-50 text-indigo-700 border border-indigo-200/50 text-[9px] font-bold px-2 py-0.5 rounded tracking-wider uppercase">
               {currentWorkspace.plan_tier === 'free_trial' ? '무료 체험판' : currentWorkspace.plan_tier} 플랜
             </span>
           </div>
@@ -710,7 +734,7 @@ export default function DashboardClient({ workspace, initialPosts }: DashboardCl
               value={cardTheme}
               onChange={handleThemeChange}
               disabled={loadingAction !== null}
-              className="bg-white text-slate-800 text-[11px] font-bold py-0.5 px-1.5 border border-slate-200 focus:outline-none focus:border-emerald-600 rounded-md transition"
+              className="bg-white text-slate-800 text-[11px] font-bold py-0.5 px-1.5 border border-slate-200 focus:outline-none focus:border-indigo-600 rounded-md transition"
             >
               <option value="modern_dark">🌌 모던 다크</option>
               <option value="clean_light">❄️ 미니멀 라이트</option>
@@ -730,7 +754,7 @@ export default function DashboardClient({ workspace, initialPosts }: DashboardCl
               onClick={handleToggleActive}
               disabled={loadingAction !== null}
               className={`relative inline-flex h-4 w-7 flex-shrink-0 cursor-pointer rounded-full border border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
-                isActive ? 'bg-emerald-600' : 'bg-slate-200'
+                isActive ? 'bg-indigo-600' : 'bg-slate-200'
               }`}
             >
               <span
@@ -739,7 +763,7 @@ export default function DashboardClient({ workspace, initialPosts }: DashboardCl
                 }`}
               />
             </button>
-            <span className={`text-[10px] font-bold ${isActive ? 'text-emerald-600' : 'text-slate-400'}`}>
+            <span className={`text-[10px] font-bold ${isActive ? 'text-indigo-600' : 'text-slate-400'}`}>
               {isActive ? 'ON' : 'OFF'}
             </span>
           </div>
@@ -758,7 +782,7 @@ export default function DashboardClient({ workspace, initialPosts }: DashboardCl
           <button
             onClick={handleTriggerManual}
             disabled={loadingAction !== null}
-            className="bg-emerald-600 hover:bg-emerald-700 text-white px-3.5 py-2 rounded-lg text-[11px] font-semibold transition shadow-sm active:scale-95 disabled:opacity-50 flex items-center gap-1 cursor-pointer h-[32px]"
+            className="bg-indigo-600 hover:bg-indigo-700 text-white px-3.5 py-2 rounded-xl text-[11px] font-semibold transition shadow-sm active:scale-95 disabled:opacity-50 flex items-center gap-1 cursor-pointer h-[32px]"
           >
             {loadingAction === 'generate' ? (
               <RotateCw className="w-3.5 h-3.5 animate-spin" />
@@ -777,7 +801,7 @@ export default function DashboardClient({ workspace, initialPosts }: DashboardCl
         </div>
       )}
       {successMsg && (
-        <div className="bg-emerald-50 border border-emerald-200 text-emerald-800 p-2.5 rounded-lg text-xs text-center">
+        <div className="bg-indigo-50 border border-indigo-200 text-indigo-800 p-2.5 rounded-lg text-xs text-center">
           🎉 {successMsg}
         </div>
       )}
@@ -790,56 +814,49 @@ export default function DashboardClient({ workspace, initialPosts }: DashboardCl
         </div>
       )}
 
-      {/* 2.5 유입 성과 리포트 요약 카드 3종 */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-        {/* 총 가이드 조회수 */}
-        <div className="bg-white border border-slate-200/80 p-3.5 rounded-xl flex items-center gap-3 shadow-[0_1px_3px_rgba(15,23,42,0.04)]">
-          <div className="h-8 w-8 flex items-center justify-center rounded-lg bg-emerald-50 border border-emerald-100 text-emerald-600">
+      {/* 2.5 유입 성과 리포트 요약 KPI 4종 */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+        <div className="bg-white border border-slate-200 rounded-2xl p-5 flex items-center gap-3 shadow-sm">
+          <div className="h-10 w-10 flex items-center justify-center rounded-xl bg-indigo-50 border border-indigo-100 text-indigo-600">
             <Eye className="w-4 h-4" strokeWidth={1.75} />
           </div>
           <div>
             <h4 className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">총 가이드 조회수</h4>
-            <p className="text-base font-bold tabular-nums tracking-tight text-slate-900 mt-0.5">{totalViews.toLocaleString()} 회</p>
+            <p className="text-lg font-bold tabular-nums tracking-tight text-slate-900 mt-0.5">{totalViews.toLocaleString()} 회</p>
           </div>
         </div>
 
-        {/* 총 랜딩페이지 클릭수 */}
-        <div className="bg-white border border-slate-200/80 p-3.5 rounded-xl flex items-center gap-3 shadow-[0_1px_3px_rgba(15,23,42,0.04)]">
-          <div className="h-8 w-8 flex items-center justify-center rounded-lg bg-emerald-50 border border-emerald-100 text-emerald-600">
+        <div className="bg-white border border-slate-200 rounded-2xl p-5 flex items-center gap-3 shadow-sm">
+          <div className="h-10 w-10 flex items-center justify-center rounded-xl bg-indigo-50 border border-indigo-100 text-indigo-600">
             <MousePointerClick className="w-4 h-4" strokeWidth={1.75} />
           </div>
           <div>
             <h4 className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">총 랜딩페이지 클릭수</h4>
-            <p className="text-base font-bold tabular-nums tracking-tight text-slate-900 mt-0.5">{totalClicks.toLocaleString()} 회</p>
+            <p className="text-lg font-bold tabular-nums tracking-tight text-slate-900 mt-0.5">{totalClicks.toLocaleString()} 회</p>
           </div>
         </div>
 
-        {/* 평균 전환율 */}
-        <div className="bg-white border border-slate-200/80 p-3.5 rounded-xl flex items-center gap-3 shadow-[0_1px_3px_rgba(15,23,42,0.04)]">
-          <div className="h-8 w-8 flex items-center justify-center rounded-lg bg-emerald-50 border border-emerald-100 text-emerald-600">
+        <div className="bg-white border border-slate-200 rounded-2xl p-5 flex items-center gap-3 shadow-sm">
+          <div className="h-10 w-10 flex items-center justify-center rounded-xl bg-violet-50 border border-violet-100 text-violet-600">
             <TrendingUp className="w-4 h-4" strokeWidth={1.75} />
           </div>
           <div>
             <h4 className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">평균 전환율 (CVR)</h4>
-            <p className="text-base font-bold tabular-nums tracking-tight text-slate-900 mt-0.5">{conversionRate}%</p>
+            <p className="text-lg font-bold tabular-nums tracking-tight text-slate-900 mt-0.5">{conversionRate}%</p>
           </div>
         </div>
-      </div>
 
-      {/* 3. 크레딧 및 금칙어 미니 대시 카드 정보 */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-        {/* 잔여 크레딧 현황 카드 */}
-        <div className="bg-white border border-slate-200/80 p-3.5 rounded-xl space-y-2 shadow-[0_1px_3px_rgba(15,23,42,0.04)]">
+        <div className="bg-white border border-slate-200 rounded-2xl p-5 space-y-2 shadow-sm">
           <div className="flex items-center justify-between">
-            <h3 className="text-xs font-bold text-slate-700 uppercase tracking-wider">이달의 사용 크레딧</h3>
-            <span className="text-[10px] font-semibold text-slate-400">리셋: 매월 1일</span>
+            <h3 className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">이달의 사용 크레딧</h3>
+            <span className="text-[10px] font-semibold text-slate-400">매월 1일 리셋</span>
           </div>
           <div className="space-y-1.5">
             <div className="flex justify-between items-baseline">
-              <span className="text-base font-bold tabular-nums tracking-tight text-slate-900">
+              <span className="text-lg font-bold tabular-nums tracking-tight text-slate-900">
                 {currentWorkspace.used_credits} <span className="text-xs font-normal text-slate-400">/ {currentWorkspace.monthly_credits} 회</span>
               </span>
-              <span className="text-[10px] font-semibold text-emerald-600">
+              <span className="text-[10px] font-semibold text-indigo-600">
                 {Math.round((currentWorkspace.used_credits / currentWorkspace.monthly_credits) * 100)}% 소모
               </span>
             </div>
@@ -847,17 +864,15 @@ export default function DashboardClient({ workspace, initialPosts }: DashboardCl
             <div className="w-full bg-slate-100 rounded-full h-1.5 overflow-hidden border border-slate-200/50">
               <div
                 style={{ width: `${(currentWorkspace.used_credits / currentWorkspace.monthly_credits) * 100}%` }}
-                className="bg-emerald-600 h-full rounded-full transition-all duration-500"
+                className="bg-indigo-600 h-full rounded-full transition-all duration-500"
               />
             </div>
-            <p className="text-[9px] text-slate-400 mt-1 leading-normal">
-              * 이용원칙 안내: 시스템 오류가 아닌 사용자 입력 및 파일 첨부 부주의로 생성 완료된 콘텐츠는 이용 한도에서 차감됩니다.
-            </p>
           </div>
         </div>
+      </div>
 
         {/* 금칙어 제어 카드 */}
-        <div className="bg-white border border-slate-200/80 p-3.5 rounded-xl space-y-2 shadow-[0_1px_3px_rgba(15,23,42,0.04)]">
+        <div className="bg-white border border-slate-200 rounded-2xl p-5 space-y-2 shadow-sm">
           <h3 className="text-xs font-bold text-slate-700 uppercase tracking-wider">설정된 필터 금칙어</h3>
           <div className="flex flex-wrap gap-1">
             {currentWorkspace.forbidden_words && currentWorkspace.forbidden_words.length > 0 ? (
@@ -877,10 +892,9 @@ export default function DashboardClient({ workspace, initialPosts }: DashboardCl
             * 에이전트가 본문 내 위의 단어를 감지하면 감점을 부과하고 재작성을 트리거합니다.
           </p>
         </div>
-      </div>
 
       {/* 4. 홍보글 히스토리 테이블 */}
-      <div className="bg-white border border-slate-200/80 rounded-xl overflow-hidden shadow-[0_1px_3px_rgba(15,23,42,0.04)]">
+      <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-sm">
         <div className="px-4 py-2.5 border-b border-slate-200 bg-slate-50/50">
           <h3 className="text-xs font-bold text-slate-900">콘텐츠 라이브러리 및 발행 이력</h3>
           <p className="text-[10px] text-slate-500 mt-0.5">대시보드에서 각 플랫폼의 상태와 검수 이력을 실시간 모니터링할 수 있습니다.</p>
@@ -909,7 +923,7 @@ export default function DashboardClient({ workspace, initialPosts }: DashboardCl
                         <span className="text-[9px] bg-slate-100 text-slate-500 border border-slate-200 px-1.5 py-0.2 rounded font-medium">
                           {post.tone_type}
                         </span>
-                        <span className="text-[9px] text-emerald-600 font-mono">
+                        <span className="text-[9px] text-indigo-600 font-mono">
                           /{post.slug}
                         </span>
                       </div>
@@ -925,7 +939,7 @@ export default function DashboardClient({ workspace, initialPosts }: DashboardCl
                     {/* 비평가 점수 */}
                     <td className="p-2.5 font-bold tabular-nums">
                       {post.critic_score !== undefined ? (
-                        <span className={post.critic_score >= 80 ? 'text-emerald-600' : 'text-rose-600'}>
+                        <span className={post.critic_score >= 80 ? 'text-indigo-600' : 'text-rose-600'}>
                           {post.critic_score} 점
                         </span>
                       ) : (
@@ -943,7 +957,7 @@ export default function DashboardClient({ workspace, initialPosts }: DashboardCl
                         post.revision_count > 0 ? (
                           <span className="text-amber-600 bg-amber-50 border border-amber-100/50 px-1.5 py-0.5 rounded text-[10px] font-medium">{post.revision_count}회 수정 통과</span>
                         ) : (
-                          <span className="text-emerald-600 bg-emerald-50 border border-emerald-100/50 px-1.5 py-0.5 rounded text-[10px] font-medium">초안 통과</span>
+                          <span className="text-indigo-600 bg-indigo-50 border border-indigo-100/50 px-1.5 py-0.5 rounded text-[10px] font-medium">초안 통과</span>
                         )
                       ) : (
                         <span className="text-slate-400">-</span>
@@ -976,7 +990,7 @@ export default function DashboardClient({ workspace, initialPosts }: DashboardCl
                                   href={url}
                                   target="_blank"
                                   rel="noopener noreferrer"
-                                  className="text-[10px] bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-100 px-1.5 py-0.5 rounded font-medium transition"
+                                  className="text-[10px] bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-100 px-1.5 py-0.5 rounded font-medium transition"
                                 >
                                   {key === 'threads' ? 'Threads' : key === 'instagram_carousel' ? '인스타' : key === 'youtube_shorts' ? '쇼츠' : key === 'tiktok' ? '틱톡' : key}
                                 </a>
@@ -1040,7 +1054,7 @@ export default function DashboardClient({ workspace, initialPosts }: DashboardCl
       {/* 5. 복사용 모달 창 구현 */}
       {selectedPost && (
         <div className="fixed inset-0 bg-slate-900/30 backdrop-blur-[2px] z-50 flex items-center justify-center p-4">
-          <div className="bg-white border border-slate-200 w-full max-w-2xl rounded-xl overflow-x-hidden break-words shadow-2xl flex flex-col max-h-[85vh]">
+          <div className="bg-white border border-slate-200 w-full max-w-2xl rounded-2xl overflow-x-hidden break-words shadow-sm flex flex-col max-h-[85vh]">
             {/* 모달 헤더 */}
             <div className="p-5 border-b border-slate-100 flex items-center justify-between bg-slate-50/50">
               <div>
@@ -1070,7 +1084,7 @@ export default function DashboardClient({ workspace, initialPosts }: DashboardCl
               <button
                 onClick={() => setModalTab('blog')}
                 className={`px-3 py-2.5 text-xs font-bold border-b-2 transition cursor-pointer ${
-                  modalTab === 'blog' ? 'border-emerald-600 text-emerald-600' : 'border-transparent text-slate-400 hover:text-slate-600'
+                  modalTab === 'blog' ? 'border-indigo-600 text-indigo-600' : 'border-transparent text-slate-400 hover:text-slate-600'
                 }`}
               >
                 네이버 블로그 원고
@@ -1078,7 +1092,7 @@ export default function DashboardClient({ workspace, initialPosts }: DashboardCl
               <button
                 onClick={() => setModalTab('cafe')}
                 className={`px-3 py-2.5 text-xs font-bold border-b-2 transition cursor-pointer ${
-                  modalTab === 'cafe' ? 'border-emerald-600 text-emerald-600' : 'border-transparent text-slate-400 hover:text-slate-600'
+                  modalTab === 'cafe' ? 'border-indigo-600 text-indigo-600' : 'border-transparent text-slate-400 hover:text-slate-600'
                 }`}
               >
                 네이버 카페 원고
@@ -1086,7 +1100,7 @@ export default function DashboardClient({ workspace, initialPosts }: DashboardCl
               <button
                 onClick={() => setModalTab('images')}
                 className={`px-3 py-2.5 text-xs font-bold border-b-2 transition cursor-pointer ${
-                  modalTab === 'images' ? 'border-emerald-600 text-emerald-600' : 'border-transparent text-slate-400 hover:text-slate-600'
+                  modalTab === 'images' ? 'border-indigo-600 text-indigo-600' : 'border-transparent text-slate-400 hover:text-slate-600'
                 }`}
               >
                 카드뉴스 슬라이드 다운로드
@@ -1094,7 +1108,7 @@ export default function DashboardClient({ workspace, initialPosts }: DashboardCl
               <button
                 onClick={() => setModalTab('short_form')}
                 className={`px-3 py-2.5 text-xs font-bold border-b-2 transition cursor-pointer ${
-                  modalTab === 'short_form' ? 'border-emerald-600 text-emerald-600' : 'border-transparent text-slate-400 hover:text-slate-600'
+                  modalTab === 'short_form' ? 'border-indigo-600 text-indigo-600' : 'border-transparent text-slate-400 hover:text-slate-600'
                 }`}
               >
                 📹 숏폼 대본 (쇼츠/틱톡/릴스)
@@ -1112,7 +1126,7 @@ export default function DashboardClient({ workspace, initialPosts }: DashboardCl
                       <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">포스팅 제목</span>
                       <button
                         onClick={() => handleCopyToClipboard(selectedPost.naver_title || '', 'blog-title')}
-                        className="text-[10px] bg-emerald-600 hover:bg-emerald-700 text-white px-2.5 py-1 rounded font-bold cursor-pointer transition shadow-sm"
+                        className="text-[10px] bg-indigo-600 hover:bg-indigo-700 text-white px-2.5 py-1 rounded font-bold cursor-pointer transition shadow-sm"
                       >
                         {copiedField === 'blog-title' ? '복사 완료!' : '복사하기'}
                       </button>
@@ -1121,7 +1135,7 @@ export default function DashboardClient({ workspace, initialPosts }: DashboardCl
                       type="text"
                       readOnly
                       value={selectedPost.naver_title || ''}
-                      className="w-full bg-slate-50 border border-slate-200 focus:border-emerald-600 rounded-lg px-3.5 py-2 text-xs text-slate-900"
+                      className="w-full bg-slate-50 border border-slate-200 focus:border-indigo-600 rounded-lg px-3.5 py-2 text-xs text-slate-900"
                     />
                   </div>
 
@@ -1131,7 +1145,7 @@ export default function DashboardClient({ workspace, initialPosts }: DashboardCl
                       <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">포스팅 본문 (친근한 블로그 구어체 스타일)</span>
                       <button
                         onClick={() => handleCopyToClipboard(selectedPost.naver_content || '', 'blog-body')}
-                        className="text-[10px] bg-emerald-600 hover:bg-emerald-700 text-white px-2.5 py-1 rounded font-bold cursor-pointer transition shadow-sm"
+                        className="text-[10px] bg-indigo-600 hover:bg-indigo-700 text-white px-2.5 py-1 rounded font-bold cursor-pointer transition shadow-sm"
                       >
                         {copiedField === 'blog-body' ? '복사 완료!' : '복사하기'}
                       </button>
@@ -1140,7 +1154,7 @@ export default function DashboardClient({ workspace, initialPosts }: DashboardCl
                       readOnly
                       rows={8}
                       value={selectedPost.naver_content || ''}
-                      className="w-full bg-slate-50 border border-slate-200 focus:border-emerald-600 rounded-lg px-3.5 py-2 text-xs text-slate-900 font-mono resize-none leading-relaxed"
+                      className="w-full bg-slate-50 border border-slate-200 focus:border-indigo-600 rounded-lg px-3.5 py-2 text-xs text-slate-900 font-mono resize-none leading-relaxed"
                     />
                   </div>
                 </div>
@@ -1155,7 +1169,7 @@ export default function DashboardClient({ workspace, initialPosts }: DashboardCl
                       <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">카페 글 제목</span>
                       <button
                         onClick={() => handleCopyToClipboard(selectedPost.naver_title || '', 'cafe-title')}
-                        className="text-[10px] bg-emerald-600 hover:bg-emerald-700 text-white px-2.5 py-1 rounded font-bold cursor-pointer transition shadow-sm"
+                        className="text-[10px] bg-indigo-600 hover:bg-indigo-700 text-white px-2.5 py-1 rounded font-bold cursor-pointer transition shadow-sm"
                       >
                         {copiedField === 'cafe-title' ? '복사 완료!' : '복사하기'}
                       </button>
@@ -1164,7 +1178,7 @@ export default function DashboardClient({ workspace, initialPosts }: DashboardCl
                       type="text"
                       readOnly
                       value={selectedPost.naver_title || ''}
-                      className="w-full bg-slate-50 border border-slate-200 focus:border-emerald-600 rounded-lg px-3.5 py-2 text-xs text-slate-900"
+                      className="w-full bg-slate-50 border border-slate-200 focus:border-indigo-600 rounded-lg px-3.5 py-2 text-xs text-slate-900"
                     />
                   </div>
 
@@ -1174,7 +1188,7 @@ export default function DashboardClient({ workspace, initialPosts }: DashboardCl
                       <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">카페 포스팅 본문 (커뮤니티 바이럴 정보공유형 스타일)</span>
                       <button
                         onClick={() => handleCopyToClipboard(selectedPost.naver_content || '', 'cafe-body')}
-                        className="text-[10px] bg-emerald-600 hover:bg-emerald-700 text-white px-2.5 py-1 rounded font-bold cursor-pointer transition shadow-sm"
+                        className="text-[10px] bg-indigo-600 hover:bg-indigo-700 text-white px-2.5 py-1 rounded font-bold cursor-pointer transition shadow-sm"
                       >
                         {copiedField === 'cafe-body' ? '복사 완료!' : '복사하기'}
                       </button>
@@ -1183,7 +1197,7 @@ export default function DashboardClient({ workspace, initialPosts }: DashboardCl
                       readOnly
                       rows={8}
                       value={selectedPost.naver_content || ''}
-                      className="w-full bg-slate-50 border border-slate-200 focus:border-emerald-600 rounded-lg px-3.5 py-2 text-xs text-slate-900 font-mono resize-none leading-relaxed"
+                      className="w-full bg-slate-50 border border-slate-200 focus:border-indigo-600 rounded-lg px-3.5 py-2 text-xs text-slate-900 font-mono resize-none leading-relaxed"
                     />
                   </div>
                 </div>
@@ -1202,7 +1216,7 @@ export default function DashboardClient({ workspace, initialPosts }: DashboardCl
                       <label className={`text-center text-[11px] font-bold px-3 py-1.5 rounded-lg border transition cursor-pointer shadow-sm ${
                         isReRendering 
                           ? 'bg-slate-100 border-slate-200 text-slate-400 cursor-not-allowed'
-                          : 'bg-emerald-600 hover:bg-emerald-700 border-emerald-600 text-white'
+                          : 'bg-indigo-600 hover:bg-indigo-700 border-indigo-600 text-white'
                       }`}>
                         {isReRendering ? '🔄 재생성 중...' : '📸 사진 업로드 & 새로 합성하기'}
                         {!isReRendering && (
@@ -1255,7 +1269,7 @@ export default function DashboardClient({ workspace, initialPosts }: DashboardCl
                               href={url}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="text-[10px] bg-white hover:bg-slate-50 border border-slate-200 text-emerald-600 px-2 py-1 rounded font-bold transition block"
+                              className="text-[10px] bg-white hover:bg-slate-50 border border-slate-200 text-indigo-600 px-2 py-1 rounded font-bold transition block"
                             >
                               새 탭에서 열기 &darr;
                             </a>
@@ -1284,7 +1298,7 @@ export default function DashboardClient({ workspace, initialPosts }: DashboardCl
                       <label className={`text-center text-[11px] font-bold px-3 py-1.5 rounded-lg border transition cursor-pointer shadow-sm ${
                         isReRendering 
                           ? 'bg-slate-100 border-slate-200 text-slate-400 cursor-not-allowed'
-                          : 'bg-emerald-600 hover:bg-emerald-700 border-emerald-600 text-white'
+                          : 'bg-indigo-600 hover:bg-indigo-700 border-indigo-600 text-white'
                       }`}>
                         {isReRendering ? '🔄 재생성 중...' : '📸 사진 업로드 & 새로 합성하기'}
                         {!isReRendering && (
@@ -1318,14 +1332,14 @@ export default function DashboardClient({ workspace, initialPosts }: DashboardCl
                     </div>
                   </div>
 
-                  <div className="flex justify-between items-center bg-emerald-50 border border-emerald-100 p-3 rounded-lg">
+                  <div className="flex justify-between items-center bg-indigo-50 border border-indigo-100 p-3 rounded-lg">
                     <div>
-                      <span className="text-xs font-bold text-emerald-800">📹 30초 숏폼 (AI 성우 음성·자막 자동 영상) 대본</span>
-                      <p className="text-[10px] text-emerald-600 mt-0.5">쇼츠, 틱톡, 릴스 촬영과 업로드에 즉시 사용 가능한 올인원 패키지입니다.</p>
+                      <span className="text-xs font-bold text-indigo-800">📹 30초 숏폼 (AI 성우 음성·자막 자동 영상) 대본</span>
+                      <p className="text-[10px] text-indigo-600 mt-0.5">쇼츠, 틱톡, 릴스 촬영과 업로드에 즉시 사용 가능한 올인원 패키지입니다.</p>
                     </div>
                     <button
                       onClick={() => handleCopyShortFormFullScript(selectedPost)}
-                      className="text-[10px] bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 rounded-lg font-bold cursor-pointer transition shadow-sm whitespace-nowrap"
+                      className="text-[10px] bg-indigo-600 hover:bg-indigo-700 text-white px-3 py-1.5 rounded-lg font-bold cursor-pointer transition shadow-sm whitespace-nowrap"
                     >
                       {copiedField === 'short-form-full' ? '✓ 복사완료' : '⚡ 대본 전체 복사'}
                     </button>
@@ -1354,7 +1368,7 @@ export default function DashboardClient({ workspace, initialPosts }: DashboardCl
                                   [`${selectedPost.id}::${ttsVoicePersona}`]: e.target.checked,
                                 }))
                               }
-                              className="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+                              className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
                             />
                             <span>🔄 성우 음성 새로 녹음 (재생성)</span>
                           </label>
@@ -1371,7 +1385,7 @@ export default function DashboardClient({ workspace, initialPosts }: DashboardCl
                           className={`text-xs font-extrabold px-4 py-2 rounded-lg cursor-pointer transition shadow-sm whitespace-nowrap ${
                             currentVideoGenerating
                               ? 'bg-slate-100 text-slate-400 cursor-not-allowed border border-slate-200'
-                              : 'bg-emerald-600 hover:bg-emerald-700 text-white hover:scale-105 active:scale-95'
+                              : 'bg-indigo-600 hover:bg-indigo-700 text-white hover:scale-105 active:scale-95'
                           }`}
                         >
                           {currentVideoGenerating ? '⚡ 숏폼 영상 합성 중...' : '🎬 AI 성우 음성 포함 숏폼 영상 원클릭 생성'}
@@ -1392,14 +1406,14 @@ export default function DashboardClient({ workspace, initialPosts }: DashboardCl
                               key={mode.id}
                               className={`flex gap-2.5 items-start p-3 rounded-lg border cursor-pointer transition ${
                                 selected
-                                  ? 'bg-emerald-50 border-emerald-500'
+                                  ? 'bg-indigo-50 border-indigo-500'
                                   : 'bg-white border-slate-200 hover:border-slate-300'
                               }`}
                             >
                               <input
                                 type="radio"
                                 name="shortMotionStyle"
-                                className="mt-0.5 accent-emerald-600"
+                                className="mt-0.5 accent-indigo-600"
                                 checked={selected}
                                 onChange={() => setShortMotionStyle(mode.id)}
                               />
@@ -1427,7 +1441,7 @@ export default function DashboardClient({ workspace, initialPosts }: DashboardCl
                               key={persona.id}
                               className={`flex items-start gap-2 p-3 rounded-lg border transition ${
                                 selected
-                                  ? 'bg-emerald-50 border-emerald-500'
+                                  ? 'bg-indigo-50 border-indigo-500'
                                   : 'bg-white border-slate-200 hover:border-slate-300'
                               }`}
                             >
@@ -1435,7 +1449,7 @@ export default function DashboardClient({ workspace, initialPosts }: DashboardCl
                                 <input
                                   type="radio"
                                   name="ttsVoicePersona"
-                                  className="mt-0.5 accent-emerald-600 shrink-0"
+                                  className="mt-0.5 accent-indigo-600 shrink-0"
                                   checked={selected}
                                   onChange={() => setTtsVoicePersona(persona.id)}
                                 />
@@ -1454,7 +1468,7 @@ export default function DashboardClient({ workspace, initialPosts }: DashboardCl
                                 disabled={!!ttsPreviewing && !previewing}
                                 className={`shrink-0 text-[10px] font-bold px-2 py-1 rounded-md border transition ${
                                   previewing
-                                    ? 'bg-emerald-600 text-white border-emerald-600'
+                                    ? 'bg-indigo-600 text-white border-indigo-600'
                                     : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
                                 } disabled:opacity-50`}
                                 title="성우 미리듣기"
@@ -1479,13 +1493,13 @@ export default function DashboardClient({ workspace, initialPosts }: DashboardCl
                     {currentVideoGenerating && (
                       <div className="bg-white border border-slate-200 rounded-lg p-3 text-center space-y-2.5 shadow-sm">
                         <div className="flex items-center justify-center gap-2">
-                          <span className="animate-spin h-3.5 w-3.5 border-2 border-emerald-600 border-t-transparent rounded-full" />
+                          <span className="animate-spin h-3.5 w-3.5 border-2 border-indigo-600 border-t-transparent rounded-full" />
                           <span className="text-xs font-bold text-slate-700">{currentVideoProgress}</span>
                         </div>
                         {/* 프로그레스 바 */}
                         <div className="w-full bg-slate-100 h-2 rounded-full overflow-hidden">
                           <div 
-                            className="bg-emerald-600 h-full transition-all duration-300 ease-out" 
+                            className="bg-indigo-600 h-full transition-all duration-300 ease-out" 
                             style={{
                               width: `${(() => {
                                 if (currentVideoProgress.includes('100%') || currentVideoProgress.includes('완료')) return 100;
@@ -1509,7 +1523,7 @@ export default function DashboardClient({ workspace, initialPosts }: DashboardCl
                         </span>
                         
                         {/* 스마트폰 프레임 디자인의 비디오 플레이어 */}
-                        <div className="relative border-[6px] border-slate-800 rounded-3xl overflow-hidden shadow-2xl bg-black w-[200px] aspect-[9/16] flex items-center justify-center">
+                        <div className="relative border-[6px] border-slate-200 rounded-3xl overflow-hidden shadow-sm bg-slate-50 w-[200px] aspect-[9/16] flex items-center justify-center">
                           <video
                             src={currentVideoUrl}
                             controls
@@ -1524,14 +1538,14 @@ export default function DashboardClient({ workspace, initialPosts }: DashboardCl
                           <a
                             href={currentVideoUrl}
                             download={`${selectedPost.seo_title || 'short_form_video'}${currentVideoExtension}`}
-                            className="inline-flex items-center gap-1.5 text-xs bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-4 py-2.5 rounded-lg shadow-sm transition hover:scale-105 active:scale-95 cursor-pointer"
+                            className="inline-flex items-center gap-1.5 text-xs bg-indigo-600 hover:bg-indigo-700 text-white font-bold px-4 py-2.5 rounded-lg shadow-sm transition hover:scale-105 active:scale-95 cursor-pointer"
                           >
                             <span>⬇️ 완성된 숏폼 영상 다운로드</span>
                           </a>
 
                           <button
                             onClick={handleCopyShortFormTitleAndHashtags}
-                            className="inline-flex items-center gap-1.5 text-xs bg-slate-800 hover:bg-slate-900 text-white font-bold px-4 py-2.5 rounded-lg shadow-sm transition hover:scale-105 active:scale-95 cursor-pointer"
+                            className="inline-flex items-center gap-1.5 text-xs bg-white hover:bg-slate-50 border border-slate-200 text-slate-800 font-bold px-4 py-2.5 rounded-lg shadow-sm transition hover:scale-105 active:scale-95 cursor-pointer"
                           >
                             {copiedField === 'short-video-meta' ? '✓ 복사완료' : '📋 쇼츠/릴스 제목·해시태그 복사'}
                           </button>
@@ -1552,7 +1566,7 @@ export default function DashboardClient({ workspace, initialPosts }: DashboardCl
                         `[버전 3] 매출을 2배 높여주는 담백하고 세련된 마케팅 기획의 핵심 비밀 3가지.`
                       ]).map((hook, idx) => (
                         <div key={idx} className="flex gap-2 items-center bg-slate-50 border border-slate-200/60 rounded-lg p-2.5 text-xs text-slate-800">
-                          <span className="font-extrabold text-emerald-600 tabular-nums">V{idx+1}</span>
+                          <span className="font-extrabold text-indigo-600 tabular-nums">V{idx+1}</span>
                           <span className="flex-1 leading-normal font-medium">{hook}</span>
                           <button
                             onClick={() => handleCopyToClipboard(hook, `hook-${idx}`)}
@@ -1582,7 +1596,7 @@ export default function DashboardClient({ workspace, initialPosts }: DashboardCl
                           { timeframe: '0~3초', narration: selectedPost.short_script?.narration || '기본 숏폼 내레이션 대사입니다.', subtitle: selectedPost.topic, visual: selectedPost.short_script?.visual_direction || '전체 비디오 연출 총괄 가이드라인' }
                         ]).map((scene, idx) => (
                           <div key={idx} className="p-2.5 flex items-start text-[11px] leading-relaxed">
-                            <div className="w-16 shrink-0 font-bold text-emerald-600 tabular-nums">{scene.timeframe}</div>
+                            <div className="w-16 shrink-0 font-bold text-indigo-600 tabular-nums">{scene.timeframe}</div>
                             <div className="flex-1 px-2 text-slate-700 font-medium">{scene.narration}</div>
                             <div className="w-24 shrink-0 px-1 text-slate-500 font-bold break-all bg-slate-50/50 p-1 rounded">{scene.subtitle}</div>
                             <div className="w-32 shrink-0 px-1 text-slate-400 italic break-normal">{scene.visual}</div>
@@ -1602,7 +1616,7 @@ export default function DashboardClient({ workspace, initialPosts }: DashboardCl
                           const hashtags = (selectedPost.short_script?.hashtags || ['#마케팅', '#쇼츠', '#릴스', '#틱톡']).join(' ');
                           handleCopyToClipboard(`${caption}\n\n${hashtags}`, 'short-caption');
                         }}
-                        className="text-[10px] bg-emerald-600 hover:bg-emerald-700 text-white px-2.5 py-1 rounded font-bold cursor-pointer transition shadow-sm"
+                        className="text-[10px] bg-indigo-600 hover:bg-indigo-700 text-white px-2.5 py-1 rounded font-bold cursor-pointer transition shadow-sm"
                       >
                         {copiedField === 'short-caption' ? '복사 완료!' : '캡션 복사하기'}
                       </button>
@@ -1611,7 +1625,7 @@ export default function DashboardClient({ workspace, initialPosts }: DashboardCl
                       readOnly
                       rows={5}
                       value={`${selectedPost.short_script?.caption || `${selectedPost.topic}\n\n바쁜 소상공인과 1인 창업자를 위한 자율 마케팅 해결책! 지금 바로 경험해 보세요.`}\n\n${(selectedPost.short_script?.hashtags || ['#마케팅', '#쇼츠', '#릴스', '#틱톡']).join(' ')}`}
-                      className="w-full bg-slate-50 border border-slate-200 focus:border-emerald-600 rounded-lg px-3.5 py-2 text-xs text-slate-900 font-mono resize-none leading-relaxed"
+                      className="w-full bg-slate-50 border border-slate-200 focus:border-indigo-600 rounded-lg px-3.5 py-2 text-xs text-slate-900 font-mono resize-none leading-relaxed"
                     />
                   </div>
                 </div>
@@ -1644,7 +1658,7 @@ export default function DashboardClient({ workspace, initialPosts }: DashboardCl
       {/* 수동 콘텐츠 생성 모달 (마스터 계정 전용 잠금 해제 지원) */}
       {isGenModalOpen && (
         <div className="fixed inset-0 bg-slate-900/30 backdrop-blur-[2px] z-50 flex items-center justify-center p-4">
-          <div className="bg-white border border-slate-200 w-full max-w-lg rounded-xl overflow-hidden shadow-2xl flex flex-col max-h-[90vh]">
+          <div className="bg-white border border-slate-200 w-full max-w-lg rounded-2xl overflow-hidden shadow-sm flex flex-col max-h-[90vh]">
             {/* 헤더 */}
             <div className="p-4 border-b border-slate-100 flex items-center justify-between bg-slate-50/50">
               <div>
@@ -1692,7 +1706,7 @@ export default function DashboardClient({ workspace, initialPosts }: DashboardCl
                           isLocked 
                             ? 'bg-slate-50 border-slate-100 opacity-60 cursor-not-allowed'
                             : isSelected
-                              ? 'bg-emerald-50 border-emerald-500 text-emerald-900 shadow-sm'
+                              ? 'bg-indigo-50 border-indigo-500 text-indigo-900 shadow-sm'
                               : 'bg-white border-slate-200 hover:bg-slate-50 hover:border-slate-300 cursor-pointer'
                         }`}
                       >
@@ -1704,7 +1718,7 @@ export default function DashboardClient({ workspace, initialPosts }: DashboardCl
                             </span>
                           )}
                           {!isLocked && channel.isPro && (
-                            <span className="text-[9px] bg-emerald-100 text-emerald-800 rounded px-1 font-extrabold uppercase">
+                            <span className="text-[9px] bg-indigo-100 text-indigo-800 rounded px-1 font-extrabold uppercase">
                               ★ 마스터 활성화
                             </span>
                           )}
@@ -1733,14 +1747,14 @@ export default function DashboardClient({ workspace, initialPosts }: DashboardCl
                         key={mode.id}
                         className={`flex gap-2.5 items-start p-3 rounded-lg border cursor-pointer transition ${
                           selected
-                            ? 'bg-emerald-50 border-emerald-500'
+                            ? 'bg-indigo-50 border-indigo-500'
                             : 'bg-white border-slate-200 hover:border-slate-300'
                         }`}
                       >
                         <input
                           type="radio"
                           name="cardVisualStyle"
-                          className="mt-0.5 accent-emerald-600"
+                          className="mt-0.5 accent-indigo-600"
                           checked={selected}
                           onChange={() => setCardVisualStyle(mode.id)}
                         />
@@ -1768,7 +1782,7 @@ export default function DashboardClient({ workspace, initialPosts }: DashboardCl
                       <button
                         type="button"
                         onClick={() => setUserImages(userImages.filter((_, i) => i !== idx))}
-                        className="absolute inset-0 bg-black/40 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity text-white text-xs font-bold"
+                        className="absolute inset-0 bg-indigo-600/80 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity text-white text-xs font-bold"
                       >
                         삭제
                       </button>
@@ -1827,7 +1841,7 @@ export default function DashboardClient({ workspace, initialPosts }: DashboardCl
               <button
                 type="button"
                 onClick={handleStartManualGeneration}
-                className="bg-emerald-600 hover:bg-emerald-700 text-white px-5 py-2 rounded-lg font-bold transition text-xs shadow-sm cursor-pointer"
+                className="bg-indigo-600 hover:bg-indigo-700 text-white px-5 py-2 rounded-lg font-bold transition text-xs shadow-sm cursor-pointer"
               >
                 ⚡ 콘텐츠 생성 시작
               </button>
@@ -1839,7 +1853,7 @@ export default function DashboardClient({ workspace, initialPosts }: DashboardCl
       {/* 5.5 브랜드 서비스 프로필 수정 모달 */}
       {isProfileModalOpen && (
         <div className="fixed inset-0 bg-slate-900/30 backdrop-blur-[2px] z-50 flex items-center justify-center p-4">
-          <div className="bg-white border border-slate-200 w-full max-w-xl rounded-xl overflow-hidden shadow-2xl flex flex-col max-h-[90vh]">
+          <div className="bg-white border border-slate-200 w-full max-w-xl rounded-2xl overflow-hidden shadow-sm flex flex-col max-h-[90vh]">
             {/* 모달 헤더 */}
             <div className="p-4 border-b border-slate-100 flex items-center justify-between bg-slate-50/50">
               <div>
@@ -1878,7 +1892,7 @@ export default function DashboardClient({ workspace, initialPosts }: DashboardCl
                     placeholder="예: 코드크래프트"
                     value={profileName}
                     onChange={(e) => setProfileName(e.target.value)}
-                    className="w-full bg-white border border-slate-200 focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 focus:outline-none rounded-lg px-3 py-1.5 text-xs text-slate-900"
+                    className="w-full bg-white border border-slate-200 focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-600 focus:outline-none rounded-lg px-3 py-1.5 text-xs text-slate-900"
                   />
                 </div>
                 <div>
@@ -1891,7 +1905,7 @@ export default function DashboardClient({ workspace, initialPosts }: DashboardCl
                     placeholder="예: code-craft"
                     value={profileSlug}
                     onChange={(e) => setProfileSlug(e.target.value)}
-                    className="w-full bg-white border border-slate-200 focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 focus:outline-none rounded-lg px-3 py-1.5 text-xs text-slate-900 font-mono"
+                    className="w-full bg-white border border-slate-200 focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-600 focus:outline-none rounded-lg px-3 py-1.5 text-xs text-slate-900 font-mono"
                   />
                 </div>
               </div>
@@ -1908,7 +1922,7 @@ export default function DashboardClient({ workspace, initialPosts }: DashboardCl
                     placeholder="예: 1인 기업 전문 노코드 웹 빌더"
                     value={profileIndustry}
                     onChange={(e) => setProfileIndustry(e.target.value)}
-                    className="w-full bg-white border border-slate-200 focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 focus:outline-none rounded-lg px-3 py-1.5 text-xs text-slate-900"
+                    className="w-full bg-white border border-slate-200 focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-600 focus:outline-none rounded-lg px-3 py-1.5 text-xs text-slate-900"
                   />
                 </div>
                 <div>
@@ -1920,7 +1934,7 @@ export default function DashboardClient({ workspace, initialPosts }: DashboardCl
                     placeholder="https://example.com"
                     value={profileTargetUrl}
                     onChange={(e) => setProfileTargetUrl(e.target.value)}
-                    className="w-full bg-white border border-slate-200 focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 focus:outline-none rounded-lg px-3 py-1.5 text-xs text-slate-900"
+                    className="w-full bg-white border border-slate-200 focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-600 focus:outline-none rounded-lg px-3 py-1.5 text-xs text-slate-900"
                   />
                 </div>
               </div>
@@ -1936,7 +1950,7 @@ export default function DashboardClient({ workspace, initialPosts }: DashboardCl
                   placeholder="예: 1인 창업가, 소상공인 등"
                   value={profileTargetAudience}
                   onChange={(e) => setProfileTargetAudience(e.target.value)}
-                  className="w-full bg-white border border-slate-200 focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 focus:outline-none rounded-lg px-3 py-1.5 text-xs text-slate-900"
+                  className="w-full bg-white border border-slate-200 focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-600 focus:outline-none rounded-lg px-3 py-1.5 text-xs text-slate-900"
                 />
               </div>
 
@@ -1951,7 +1965,7 @@ export default function DashboardClient({ workspace, initialPosts }: DashboardCl
                   placeholder="예: 코딩 설계 없이 10분 만에 모바일 최적화 상세페이지를 자동 빌드해 줍니다."
                   value={profileValueProposition}
                   onChange={(e) => setProfileValueProposition(e.target.value)}
-                  className="w-full bg-white border border-slate-200 focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 focus:outline-none rounded-lg px-3 py-1.5 text-xs text-slate-900 resize-none leading-relaxed"
+                  className="w-full bg-white border border-slate-200 focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-600 focus:outline-none rounded-lg px-3 py-1.5 text-xs text-slate-900 resize-none leading-relaxed"
                 />
               </div>
 
@@ -1965,7 +1979,7 @@ export default function DashboardClient({ workspace, initialPosts }: DashboardCl
                   placeholder="예: 무조건, 100% 보장"
                   value={profileForbiddenInput}
                   onChange={(e) => setProfileForbiddenInput(e.target.value)}
-                  className="w-full bg-white border border-slate-200 focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 focus:outline-none rounded-lg px-3 py-1.5 text-xs text-slate-900"
+                  className="w-full bg-white border border-slate-200 focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-600 focus:outline-none rounded-lg px-3 py-1.5 text-xs text-slate-900"
                 />
                 <span className="text-[9px] text-slate-400 block mt-1 leading-none">
                   * 본문 내 위 단어를 감지하면 감점을 부과하고 재수정 검수합니다.
@@ -1987,7 +2001,7 @@ export default function DashboardClient({ workspace, initialPosts }: DashboardCl
                 <button
                   type="submit"
                   disabled={isProfileSaving}
-                  className="bg-emerald-600 hover:bg-emerald-700 text-white px-5 py-2 rounded-lg text-xs font-bold transition flex items-center gap-1 shadow-sm cursor-pointer"
+                  className="bg-indigo-600 hover:bg-indigo-700 text-white px-5 py-2 rounded-lg text-xs font-bold transition flex items-center gap-1 shadow-sm cursor-pointer"
                 >
                   {isProfileSaving && (
                     <RotateCw className="w-3.5 h-3.5 animate-spin" />
@@ -2009,6 +2023,7 @@ export default function DashboardClient({ workspace, initialPosts }: DashboardCl
 
       {/* 6. 플로팅 AI 마케팅 상담창 연동 */}
       <AIChatWidget workspaceId={currentWorkspace.id} workspaceName={currentWorkspace.name} />
+      </div>
     </div>
   );
 }

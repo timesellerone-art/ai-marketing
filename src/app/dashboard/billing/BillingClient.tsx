@@ -61,7 +61,7 @@ export default function BillingClient({ workspace }: BillingClientProps) {
     <div className="space-y-6">
       {/* 알림 메시지 */}
       {successMsg && (
-        <div className="bg-emerald-50 border border-emerald-200 text-emerald-800 p-3.5 rounded-lg text-xs text-center">
+        <div className="bg-indigo-50 border border-indigo-200 text-indigo-800 p-3.5 rounded-lg text-xs text-center">
           🎉 {successMsg}
         </div>
       )}
@@ -71,17 +71,87 @@ export default function BillingClient({ workspace }: BillingClientProps) {
         </div>
       )}
 
+      <div className="bg-white border border-slate-200 rounded-2xl shadow-sm p-5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+          <div>
+            <p className="text-[10px] font-bold text-indigo-600 uppercase tracking-wider">현재 구독 플랜</p>
+            <h3 className="text-lg font-extrabold text-slate-900 mt-0.5">
+              {currentPlan === 'pro' ? 'Pro' : currentPlan === 'starter' ? 'Starter' : 'Free Trial'}
+            </h3>
+          </div>
+          <span className="bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] font-bold px-2.5 py-1 rounded-full uppercase">
+            {workspace.name}
+          </span>
+        </div>
+        <div>
+          <div className="flex justify-between text-xs text-slate-600 mb-1.5">
+            <span>이달 크레딧 {workspace.used_credits} / {workspace.monthly_credits}회</span>
+            <span className="text-indigo-600 font-bold">
+              {Math.round((workspace.used_credits / workspace.monthly_credits) * 100)}% 사용
+            </span>
+          </div>
+          <div className="w-full bg-slate-100 rounded-full h-2 overflow-hidden">
+            <div
+              className="bg-indigo-600 h-full rounded-full transition-all duration-500"
+              style={{ width: `${Math.min(100, (workspace.used_credits / workspace.monthly_credits) * 100)}%` }}
+            />
+          </div>
+        </div>
+      </div>
+
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
         {/* 플랜 스펙 및 가로비교 그리드 */}
         <div className="lg:col-span-2 space-y-4">
-          {/* 플랜 목록 카드 */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {/* Starter Plan Card */}
-            <div className={`p-5 rounded-xl border flex flex-col justify-between h-[340px] ${
-              currentPlan === 'starter'
-                ? 'bg-white border-emerald-500 shadow-sm'
-                : 'bg-white border-slate-200 shadow-[0_1px_3px_rgba(15,23,42,0.04)]'
+          {/* 플랜 목록 카드 3종 */}
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            {/* Free Trial */}
+            <div className={`p-5 rounded-2xl border flex flex-col justify-between min-h-[340px] shadow-sm ${
+              currentPlan === 'free_trial'
+                ? 'bg-white border-2 border-indigo-600'
+                : 'bg-white border-slate-200'
             }`}>
+              <div>
+                <div className="flex justify-between items-start mb-3">
+                  <div>
+                    <h3 className="text-sm font-bold text-slate-900">Free Trial</h3>
+                    <span className="text-[10px] text-slate-400">체험용 입문</span>
+                  </div>
+                  {currentPlan === 'free_trial' && (
+                    <span className="bg-indigo-600 text-white text-[9px] font-bold px-1.5 py-0.5 rounded uppercase">
+                      구독 중
+                    </span>
+                  )}
+                </div>
+                <div className="text-2xl font-bold text-slate-900 mb-4 tabular-nums">
+                  ₩0 <span className="text-xs font-normal text-slate-400">/ 월</span>
+                </div>
+                <ul className="space-y-2 text-[11px] text-slate-500 border-t border-slate-100 pt-3.5">
+                  <li className="flex items-start gap-1.5">
+                    <Check className="w-3.5 h-3.5 text-indigo-600 shrink-0 mt-0.5" />
+                    <span>월 5회 생성 크레딧</span>
+                  </li>
+                  <li className="flex items-start gap-1.5">
+                    <Check className="w-3.5 h-3.5 text-indigo-600 shrink-0 mt-0.5" />
+                    <span>SEO 가이드 · 카드뉴스</span>
+                  </li>
+                  <li className="flex items-start gap-1.5">
+                    <Check className="w-3.5 h-3.5 text-indigo-600 shrink-0 mt-0.5" />
+                    <span>데모 대시보드</span>
+                  </li>
+                </ul>
+              </div>
+              <div className="pt-3">
+                <button disabled className="w-full bg-slate-100 text-slate-400 text-xs font-bold py-2.5 rounded-xl cursor-not-allowed border border-slate-200/50">
+                  {currentPlan === 'free_trial' ? '현재 이용 중인 플랜' : '체험 전용 플랜'}
+                </button>
+              </div>
+            </div>
+
+            {/* Starter Plan Card */}
+            <div className="p-5 rounded-2xl border-2 border-indigo-600 flex flex-col justify-between min-h-[340px] relative shadow-sm bg-white">
+              <span className="absolute top-0 left-1/2 -translate-x-1/2 -translate-y-1/2 bg-indigo-600 text-white text-[9px] font-extrabold tracking-widest px-2.5 py-0.5 rounded-full uppercase">
+                인기 플랜
+              </span>
               <div>
                 <div className="flex justify-between items-start mb-3">
                   <div>
@@ -89,7 +159,7 @@ export default function BillingClient({ workspace }: BillingClientProps) {
                     <span className="text-[10px] text-slate-400">1인 기업 입문용</span>
                   </div>
                   {currentPlan === 'starter' && (
-                    <span className="bg-emerald-600 text-white text-[9px] font-bold px-1.5 py-0.5 rounded uppercase">
+                    <span className="bg-indigo-600 text-white text-[9px] font-bold px-1.5 py-0.5 rounded uppercase">
                       구독 중
                     </span>
                   )}
@@ -99,23 +169,23 @@ export default function BillingClient({ workspace }: BillingClientProps) {
                 </div>
                 <ul className="space-y-2 text-[11px] text-slate-500 border-t border-slate-100 pt-3.5">
                   <li className="flex items-start gap-1.5">
-                    <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" />
+                    <Check className="w-3.5 h-3.5 text-indigo-600 shrink-0 mt-0.5" />
                     <span>월 30개 콘텐츠 세트 자동 생성 (하루 1회)</span>
                   </li>
                   <li className="flex items-start gap-1.5">
-                    <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" />
+                    <Check className="w-3.5 h-3.5 text-indigo-600 shrink-0 mt-0.5" />
                     <span>SEO 최적화 가이드 블로그 정식 노출</span>
                   </li>
                   <li className="flex items-start gap-1.5">
-                    <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" />
+                    <Check className="w-3.5 h-3.5 text-indigo-600 shrink-0 mt-0.5" />
                     <span>Threads 자동 발행 및 첫 댓글 링크</span>
                   </li>
                   <li className="flex items-start gap-1.5">
-                    <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" />
+                    <Check className="w-3.5 h-3.5 text-indigo-600 shrink-0 mt-0.5" />
                     <span>인스타그램 고해상도 카드뉴스 제작</span>
                   </li>
                   <li className="flex items-start gap-1.5">
-                    <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" />
+                    <Check className="w-3.5 h-3.5 text-indigo-600 shrink-0 mt-0.5" />
                     <span>네이버 원클릭 복사 기능 무제한</span>
                   </li>
                 </ul>
@@ -123,14 +193,14 @@ export default function BillingClient({ workspace }: BillingClientProps) {
 
               <div className="pt-3">
                 {currentPlan === 'starter' ? (
-                  <button disabled className="w-full bg-slate-100 text-slate-400 text-xs font-bold py-2.5 rounded-lg cursor-not-allowed border border-slate-200/50">
+                  <button disabled className="w-full bg-slate-100 text-slate-400 text-xs font-bold py-2.5 rounded-xl cursor-not-allowed border border-slate-200/50">
                     현재 이용 중인 플랜
                   </button>
                 ) : (
                   <button
                     onClick={() => handlePlanChange('starter')}
                     disabled={loading !== null}
-                    className="w-full bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold py-2.5 rounded-lg border border-slate-200 transition cursor-pointer"
+                    className="w-full bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold py-2.5 rounded-xl shadow-sm transition cursor-pointer"
                   >
                     {loading === 'starter' ? '처리 중...' : 'Starter 플랜으로 변경'}
                   </button>
@@ -139,13 +209,13 @@ export default function BillingClient({ workspace }: BillingClientProps) {
             </div>
 
             {/* Pro Plan Card */}
-            <div className={`p-5 rounded-xl border flex flex-col justify-between h-[340px] relative ${
+            <div className={`p-5 rounded-2xl border flex flex-col justify-between min-h-[340px] relative shadow-sm ${
               currentPlan === 'pro'
-                ? 'bg-white border-emerald-500 shadow-sm'
-                : 'bg-white border-slate-200 shadow-[0_1px_3px_rgba(15,23,42,0.04)]'
+                ? 'bg-white border-2 border-indigo-600'
+                : 'bg-white border-slate-200'
             }`}>
-              <span className="absolute top-0 right-5 -translate-y-1/2 bg-emerald-600 text-white text-[9px] font-bold tracking-widest px-2 py-0.5 rounded uppercase">
-                추천 요금제
+              <span className="absolute top-0 right-5 -translate-y-1/2 bg-violet-600 text-white text-[9px] font-bold tracking-widest px-2 py-0.5 rounded-full uppercase">
+                숏폼 전용
               </span>
               <div>
                 <div className="flex justify-between items-start mb-3">
@@ -154,7 +224,7 @@ export default function BillingClient({ workspace }: BillingClientProps) {
                     <span className="text-[10px] text-slate-400">숏폼 영상 자동화 & 멀티스케일</span>
                   </div>
                   {currentPlan === 'pro' && (
-                    <span className="bg-emerald-600 text-white text-[9px] font-bold px-1.5 py-0.5 rounded uppercase">
+                    <span className="bg-indigo-600 text-white text-[9px] font-bold px-1.5 py-0.5 rounded uppercase">
                       구독 중
                     </span>
                   )}
@@ -164,23 +234,23 @@ export default function BillingClient({ workspace }: BillingClientProps) {
                 </div>
                 <ul className="space-y-2 text-[11px] text-slate-500 border-t border-slate-100 pt-3.5">
                   <li className="flex items-start gap-1.5 font-medium text-slate-900">
-                    <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" />
+                    <Check className="w-3.5 h-3.5 text-indigo-600 shrink-0 mt-0.5" />
                     <span>월 90개 세트 생성 (하루 3회 자동 생성)</span>
                   </li>
                   <li className="flex items-start gap-1.5">
-                    <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" />
+                    <Check className="w-3.5 h-3.5 text-indigo-600 shrink-0 mt-0.5" />
                     <span>Starter 요금제의 전체 블로그/SNS 기능 지원</span>
                   </li>
-                  <li className="flex items-start gap-1.5 font-medium text-emerald-700">
-                    <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" />
+                  <li className="flex items-start gap-1.5 font-medium text-indigo-700">
+                    <Check className="w-3.5 h-3.5 text-indigo-600 shrink-0 mt-0.5" />
                     <span>고품질 AI 성우 음성 포함 숏폼 영상 원클릭 자동 제작</span>
                   </li>
-                  <li className="flex items-start gap-1.5 font-medium text-emerald-700">
-                    <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" />
+                  <li className="flex items-start gap-1.5 font-medium text-indigo-700">
+                    <Check className="w-3.5 h-3.5 text-indigo-600 shrink-0 mt-0.5" />
                     <span>YouTube Shorts & TikTok 자동 업로드</span>
                   </li>
                   <li className="flex items-start gap-1.5">
-                    <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" />
+                    <Check className="w-3.5 h-3.5 text-indigo-600 shrink-0 mt-0.5" />
                     <span>경량 음성 TTS 오디오 합성 지원</span>
                   </li>
                 </ul>
@@ -188,14 +258,14 @@ export default function BillingClient({ workspace }: BillingClientProps) {
 
               <div className="pt-3">
                 {currentPlan === 'pro' ? (
-                  <button disabled className="w-full bg-slate-100 text-slate-400 text-xs font-bold py-2.5 rounded-lg cursor-not-allowed border border-slate-200/50">
+                  <button disabled className="w-full bg-slate-100 text-slate-400 text-xs font-bold py-2.5 rounded-xl cursor-not-allowed border border-slate-200/50">
                     현재 이용 중인 플랜
                   </button>
                 ) : (
                   <button
                     onClick={() => handlePlanChange('pro')}
                     disabled={loading !== null}
-                    className="w-full bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold py-2.5 rounded-lg shadow-sm transition active:scale-95 cursor-pointer"
+                    className="w-full bg-violet-600 hover:bg-violet-700 text-white text-xs font-bold py-2.5 rounded-xl shadow-sm transition active:scale-95 cursor-pointer"
                   >
                     {loading === 'pro' ? '처리 중...' : 'Pro 플랜으로 업그레이드'}
                   </button>
@@ -205,7 +275,7 @@ export default function BillingClient({ workspace }: BillingClientProps) {
           </div>
 
           {/* 청구 정보 및 인보이스 안내 */}
-          <div className="p-4 bg-slate-50 border border-slate-200/80 rounded-xl flex gap-2.5">
+          <div className="p-4 bg-white border border-slate-200 rounded-2xl shadow-sm flex gap-2.5">
             <Info className="w-4 h-4 text-slate-400 shrink-0 mt-0.5" />
             <div>
               <h4 className="text-xs font-bold text-slate-900 mb-1">결제 주기 및 환불 안내</h4>
@@ -218,7 +288,7 @@ export default function BillingClient({ workspace }: BillingClientProps) {
         </div>
 
         {/* 토스페이먼츠 빌링키 가상 등록 폼 카드 */}
-        <div className="bg-white border border-slate-200 shadow-[0_1px_3px_rgba(15,23,42,0.04)] p-5 rounded-xl flex flex-col justify-between">
+        <div className="bg-white border border-slate-200 shadow-sm p-5 rounded-2xl flex flex-col justify-between">
           <form onSubmit={handleTossBillingSetup} className="space-y-4">
             <div className="border-b border-slate-100 pb-3 mb-2">
               <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
@@ -240,7 +310,7 @@ export default function BillingClient({ workspace }: BillingClientProps) {
                 placeholder="4514 - 1234 - 5678 - 9012"
                 value={cardNumber}
                 onChange={(e) => setCardNumber(e.target.value)}
-                className="w-full bg-white border border-slate-200 focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 rounded-lg px-3 py-2 text-xs text-slate-900 focus:outline-none transition font-mono"
+                className="w-full bg-white border border-slate-200 focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-600 rounded-lg px-3 py-2 text-xs text-slate-900 focus:outline-none transition font-mono"
               />
             </div>
 
@@ -257,7 +327,7 @@ export default function BillingClient({ workspace }: BillingClientProps) {
                   placeholder="12/30"
                   value={cardExpiry}
                   onChange={(e) => setCardExpiry(e.target.value)}
-                  className="w-full bg-white border border-slate-200 focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 rounded-lg px-3 py-2 text-xs text-slate-900 focus:outline-none transition font-mono text-center"
+                  className="w-full bg-white border border-slate-200 focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-600 rounded-lg px-3 py-2 text-xs text-slate-900 focus:outline-none transition font-mono text-center"
                 />
               </div>
               <div>
@@ -271,7 +341,7 @@ export default function BillingClient({ workspace }: BillingClientProps) {
                   placeholder="***"
                   value={cardCvc}
                   onChange={(e) => setCardCvc(e.target.value)}
-                  className="w-full bg-white border border-slate-200 focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 rounded-lg px-3 py-2 text-xs text-slate-900 focus:outline-none transition font-mono text-center"
+                  className="w-full bg-white border border-slate-200 focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-600 rounded-lg px-3 py-2 text-xs text-slate-900 focus:outline-none transition font-mono text-center"
                 />
               </div>
             </div>
@@ -288,7 +358,7 @@ export default function BillingClient({ workspace }: BillingClientProps) {
                 placeholder="**"
                 value={cardPassword}
                 onChange={(e) => setCardPassword(e.target.value)}
-                className="w-full bg-white border border-slate-200 focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-600 rounded-lg px-3 py-2 text-xs text-slate-900 focus:outline-none transition font-mono text-center"
+                className="w-full bg-white border border-slate-200 focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-600 rounded-lg px-3 py-2 text-xs text-slate-900 focus:outline-none transition font-mono text-center"
               />
             </div>
 
@@ -296,7 +366,7 @@ export default function BillingClient({ workspace }: BillingClientProps) {
               <button
                 type="submit"
                 disabled={loading === 'toss'}
-                className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-2.5 rounded-lg transition text-xs flex items-center justify-center gap-2 cursor-pointer shadow-sm"
+                className="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2.5 rounded-xl transition text-xs flex items-center justify-center gap-2 cursor-pointer shadow-sm"
               >
                 {loading === 'toss' ? (
                   <span className="animate-spin inline-block h-3.5 w-3.5 border-2 border-white border-t-transparent rounded-full" />
@@ -307,11 +377,11 @@ export default function BillingClient({ workspace }: BillingClientProps) {
           </form>
 
           {isCardConnected && (
-            <div className="bg-emerald-50 border border-emerald-100 rounded-xl p-3.5 mt-4 text-center text-xs text-emerald-800 flex flex-col items-center gap-1.5">
-              <ShieldCheck className="w-4 h-4 text-emerald-600" />
+            <div className="bg-indigo-50 border border-indigo-100 rounded-2xl p-3.5 mt-4 text-center text-xs text-indigo-800 flex flex-col items-center gap-1.5">
+              <ShieldCheck className="w-4 h-4 text-indigo-600" />
               <div>
                 <span className="font-bold">정기 결제 수단 연동 완료</span>
-                <p className="text-[10px] text-emerald-600 font-mono mt-0.5">
+                <p className="text-[10px] text-indigo-600 font-mono mt-0.5">
                   카드번호: **** - **** - **** - {cardNumber.slice(-4) || '9012'}
                 </p>
               </div>

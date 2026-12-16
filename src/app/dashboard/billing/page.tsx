@@ -2,7 +2,6 @@ import React from 'react';
 import { supabaseAdmin } from '../../../lib/supabase/admin';
 import type { Workspace } from '../../../lib/marketing/types';
 import BillingClient from './BillingClient';
-import { LayoutDashboard, Share2, CreditCard, Settings, BookOpen, Building2 } from 'lucide-react';
 
 interface PageProps {
   searchParams: Promise<{
@@ -101,115 +100,48 @@ export default async function BillingPage({ searchParams }: PageProps) {
   if (!workspace) {
     return (
       <div className="min-h-screen bg-[#F8FAFC] flex items-center justify-center text-slate-600 text-sm">
-        워크스페이스를 불러올 수 없습니다. <a href="/login" className="text-emerald-600 font-bold ml-1 underline">로그인</a> 후 다시 시도해 주세요.
+        워크스페이스를 불러올 수 없습니다. <a href="/login" className="text-indigo-600 font-bold ml-1 underline">로그인</a> 후 다시 시도해 주세요.
       </div>
     );
   }
 
   const castWorkspace = workspace;
 
+  const wsQuery = `workspace_id=${activeWorkspaceId}`;
+
   return (
-    <div className="min-h-screen bg-[#F8FAFC] flex text-slate-800 font-sans">
-      {/* 왼쪽 미니 사이드바 */}
-      <aside className="w-64 border-r border-slate-200/80 bg-white flex flex-col justify-between p-6 shadow-[1px_0_3px_rgba(15,23,42,0.02)]">
-        <div className="space-y-8">
-          <div className="flex items-center gap-2">
-            <span className="text-lg font-extrabold text-emerald-600 tracking-tight">
-              AI Marketing Team
-            </span>
-          </div>
-
-          {/* 워크스페이스 셀렉터 */}
-          <div className="space-y-2">
-            <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest block">
-              워크스페이스 목록
-            </label>
-            <div className="space-y-1">
-              {(allWorkspaces || []).map((w) => {
-                const isSelected = w.id === activeWorkspaceId;
-                return (
-                  <a
-                    key={w.id}
-                    href={`/dashboard?workspace_id=${w.id}`}
-                    className={`px-3 py-2 rounded-lg text-xs font-semibold flex items-center gap-2 transition ${
-                      isSelected
-                        ? 'bg-emerald-50 text-emerald-700 shadow-sm border border-emerald-100'
-                        : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
-                    }`}
-                  >
-                    <Building2 className={`w-3.5 h-3.5 ${isSelected ? 'text-emerald-600' : 'text-slate-400'}`} />
-                    <span className="truncate">{w.name}</span>
-                  </a>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* 공통 네비게이션 */}
-          <nav className="space-y-2">
-            <label className="text-[10px] font-bold text-slate-400 uppercase tracking-widest block">
-              메뉴 관리
-            </label>
-            <div className="space-y-1">
-              <a
-                href={`/dashboard?workspace_id=${activeWorkspaceId}`}
-                className="px-3 py-2 rounded-lg text-xs font-semibold flex items-center gap-2 text-slate-600 hover:text-slate-900 hover:bg-slate-50 transition"
-              >
-                <LayoutDashboard className="w-3.5 h-3.5 text-slate-400" />
-                <span>대시보드 홈</span>
-              </a>
-              <a
-                href={`/dashboard/channels?workspace_id=${activeWorkspaceId}`}
-                className="px-3 py-2 rounded-lg text-xs font-semibold flex items-center gap-2 text-slate-600 hover:text-slate-900 hover:bg-slate-50 transition"
-              >
-                <Share2 className="w-3.5 h-3.5 text-slate-400" />
-                <span>소셜 채널 연동</span>
-              </a>
-              <a
-                href={`/dashboard/billing?workspace_id=${activeWorkspaceId}`}
-                className="px-3 py-2 rounded-lg text-xs font-semibold flex items-center gap-2 bg-emerald-600 text-white shadow-sm transition"
-              >
-                <CreditCard className="w-3.5 h-3.5" />
-                <span>결제 및 플랜 관리</span>
-              </a>
-              <a
-                href={`/dashboard?workspace_id=${activeWorkspaceId}&edit_profile=true`}
-                className="px-3 py-2 rounded-lg text-xs font-semibold flex items-center gap-2 text-slate-600 hover:text-slate-900 hover:bg-slate-50 transition"
-              >
-                <Settings className="w-3.5 h-3.5 text-slate-400" />
-                <span>내 서비스 정보 설정</span>
-              </a>
-              <a
-                href={`/dashboard/manual?workspace_id=${activeWorkspaceId}`}
-                className="px-3 py-2 rounded-lg text-xs font-semibold flex items-center gap-2 text-slate-600 hover:text-slate-900 hover:bg-slate-50 transition"
-              >
-                <BookOpen className="w-3.5 h-3.5 text-slate-400" />
-                <span>사용 설명서</span>
-              </a>
-            </div>
+    <div className="min-h-screen bg-[#F8FAFC] text-slate-900 font-sans">
+      <header className="bg-white/95 backdrop-blur border-b border-slate-200 sticky top-0 z-40">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+          <a href={`/dashboard?${wsQuery}`} className="shrink-0 text-sm sm:text-base font-extrabold tracking-tight text-slate-900">
+            AI Marketing <span className="text-indigo-600">Team</span>
+          </a>
+          <nav className="hidden md:flex items-center gap-1 text-sm font-semibold">
+            <a href={`/dashboard?${wsQuery}`} className="px-3 py-1.5 rounded-lg text-slate-600 hover:text-indigo-600 hover:bg-slate-50 transition">콘텐츠 관리</a>
+            <a href={`/dashboard/channels?${wsQuery}`} className="px-3 py-1.5 rounded-lg text-slate-600 hover:text-indigo-600 hover:bg-slate-50 transition">채널 연동</a>
+            <a href={`/dashboard/billing?${wsQuery}`} className="px-3 py-1.5 rounded-lg bg-indigo-50 text-indigo-700">요금제·결제</a>
+            <a href={`/dashboard/manual?${wsQuery}`} className="px-3 py-1.5 rounded-lg text-slate-600 hover:text-indigo-600 hover:bg-slate-50 transition">사용 가이드</a>
           </nav>
+          <span className="text-xs font-semibold text-slate-500 truncate max-w-[160px]" title={`${(allWorkspaces || []).length}개 워크스페이스`}>
+            {workspace.name}
+          </span>
         </div>
-
-        {/* 사이드바 푸터 */}
-        <div className="p-3 bg-slate-50 border border-slate-200/80 rounded-xl text-center text-[10px] text-slate-400 leading-normal">
-          Logged in as<br />
-          <span className="font-semibold text-slate-600">demo@brand.com</span>
+        <div className="md:hidden border-t border-slate-100 px-4 py-2 flex gap-1 overflow-x-auto text-xs font-semibold">
+          <a href={`/dashboard?${wsQuery}`} className="px-3 py-1.5 rounded-lg text-slate-600 whitespace-nowrap">콘텐츠 관리</a>
+          <a href={`/dashboard/channels?${wsQuery}`} className="px-3 py-1.5 rounded-lg text-slate-600 whitespace-nowrap">채널 연동</a>
+          <a href={`/dashboard/billing?${wsQuery}`} className="px-3 py-1.5 rounded-lg bg-indigo-50 text-indigo-700 whitespace-nowrap">요금제·결제</a>
+          <a href={`/dashboard/manual?${wsQuery}`} className="px-3 py-1.5 rounded-lg text-slate-600 whitespace-nowrap">사용 가이드</a>
         </div>
-      </aside>
+      </header>
 
-      {/* 메인 콘텐츠 영역 */}
-      <main className="flex-1 overflow-y-auto p-4 lg:p-5 relative z-10">
-        <div className="max-w-5xl mx-auto space-y-6">
-          <div>
-            <h1 className="text-xl font-extrabold text-slate-900">플랜 확인 및 정기결제 빌링 관리</h1>
-            <p className="text-xs text-slate-500 mt-1">
-              현재 가동 중인 플랜 상세 스펙 및 토스페이먼츠 정기결제 수단을 관리하고 업그레이드를 결정합니다.
-            </p>
-          </div>
-
-          {/* 클라이언트 사이드 빌링 카드 컴포넌트 호출 */}
-          <BillingClient workspace={castWorkspace} />
+      <main className="max-w-6xl mx-auto px-4 sm:px-6 py-8 space-y-6">
+        <div>
+          <h1 className="text-xl font-extrabold text-slate-900">플랜 확인 및 정기결제 빌링 관리</h1>
+          <p className="text-xs text-slate-500 mt-1">
+            현재 가동 중인 플랜 상세 스펙 및 토스페이먼츠 정기결제 수단을 관리하고 업그레이드를 결정합니다.
+          </p>
         </div>
+        <BillingClient workspace={castWorkspace} />
       </main>
     </div>
   );
