@@ -29,8 +29,8 @@ export function readCachedPreviewMp3(personaId: VoicePersonaId): Buffer | null {
 
   for (const filePath of [publicVoicePath(personaId), tmpVoicePath(personaId)]) {
     try {
-      if (fs.existsSync(filePath)) {
-        const buf = fs.readFileSync(filePath);
+      if (fs.existsSync(/*turbopackIgnore: true*/ filePath)) {
+        const buf = fs.readFileSync(/*turbopackIgnore: true*/ filePath);
         if (buf.length > 0) {
           memoryCache.set(personaId, buf);
           return buf;

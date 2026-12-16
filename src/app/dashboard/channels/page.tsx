@@ -18,7 +18,8 @@ const isUuid = (val: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4
 // 0단계: 백엔드 오류 혹은 RLS 권한 거부 상황 대비 데모용 최고품질 폴백 데이터 정의
 const MOCK_DEMO_WORKSPACE_MINI = {
   id: DEMO_WORKSPACE_ID,
-  name: '코드크래프트 (Demo Mode)'
+  name: '코드크래프트 (Demo Mode)',
+  slug: 'code-craft',
 };
 
 const MOCK_SOCIAL_ACCOUNTS: SocialAccount[] = [
@@ -76,7 +77,7 @@ export default async function ChannelsPage({ searchParams }: PageProps) {
     activeWorkspaceId = DEMO_WORKSPACE_ID;
   }
 
-  let workspace: { id: string; name: string } | null = null;
+  let workspace: { id: string; name: string; slug: string } | null = null;
   let accounts: SocialAccount[] = [];
   let allWorkspaces: { id: string; name: string; slug: string }[] = [];
 
@@ -84,7 +85,7 @@ export default async function ChannelsPage({ searchParams }: PageProps) {
     // 1. 워크스페이스 조회
     const { data: fetchedWorkspace, error: wError } = await supabaseAdmin
       .from('workspaces')
-      .select('id, name')
+      .select('id, name, slug')
       .eq('id', activeWorkspaceId)
       .single();
 
@@ -92,7 +93,7 @@ export default async function ChannelsPage({ searchParams }: PageProps) {
       throw wError || new Error('Workspace not found');
     }
 
-    workspace = fetchedWorkspace;
+    workspace = fetchedWorkspace as { id: string; name: string; slug: string };
 
     // 2. 해당 워크스페이스의 전체 소셜 채널 연동 정보 조회
     const { data: fetchedAccounts, error: sError = null } = await supabaseAdmin
@@ -124,7 +125,7 @@ export default async function ChannelsPage({ searchParams }: PageProps) {
     const path = require('path');
     const workspaceFile = path.join(process.cwd(), 'src/app/dashboard/demo_workspace_fallback.json');
     
-    let localWorkspace = null;
+    let localWorkspace: { id: string; name: string; slug?: string } | null = null;
     if (fs.existsSync(workspaceFile)) {
       try {
         localWorkspace = JSON.parse(fs.readFileSync(workspaceFile, 'utf8'));
@@ -133,12 +134,34 @@ export default async function ChannelsPage({ searchParams }: PageProps) {
       }
     }
 
-    workspace = localWorkspace || MOCK_DEMO_WORKSPACE_MINI;
+    const fallbackWorkspace = localWorkspace
+      ? {
+          id: localWorkspace.id || DEMO_WORKSPACE_ID,
+          name: localWorkspace.name || MOCK_DEMO_WORKSPACE_MINI.name,
+          slug: 'slug' in localWorkspace && localWorkspace.slug
+            ? localWorkspace.slug
+            : MOCK_DEMO_WORKSPACE_MINI.slug,
+        }
+      : MOCK_DEMO_WORKSPACE_MINI;
+    workspace = fallbackWorkspace;
     accounts = MOCK_SOCIAL_ACCOUNTS;
     activeWorkspaceId = DEMO_WORKSPACE_ID;
+    const fallbackRef = fallbackWorkspace as { id: string; name: string; slug?: string | null };
     allWorkspaces = [
-      { id: DEMO_WORKSPACE_ID, name: workspace.name, slug: workspace.slug || 'code-craft' }
+      {
+        id: DEMO_WORKSPACE_ID,
+        name: fallbackRef.name,
+        slug: fallbackRef.slug || (fallbackRef as { id: string }).id,
+      },
     ];
+  }
+
+  if (!workspace) {
+    return (
+      <div className="min-h-screen bg-[#F8FAFC] flex items-center justify-center text-slate-600 text-sm">
+        워크스페이스를 불러올 수 없습니다. <a href="/login" className="text-emerald-600 font-bold ml-1 underline">로그인</a> 후 다시 시도해 주세요.
+      </div>
+    );
   }
 
   const castAccounts = accounts as SocialAccount[];

@@ -81,23 +81,32 @@ export default async function BillingPage({ searchParams }: PageProps) {
     const path = require('path');
     const workspaceFile = path.join(process.cwd(), 'src/app/dashboard/demo_workspace_fallback.json');
     
-    let localWorkspace = null;
+    let localWorkspace: Workspace | null = null;
     if (fs.existsSync(workspaceFile)) {
       try {
-        localWorkspace = JSON.parse(fs.readFileSync(workspaceFile, 'utf8'));
+        localWorkspace = JSON.parse(fs.readFileSync(workspaceFile, 'utf8')) as Workspace;
       } catch (e) {
         console.error('Failed to parse local fallback workspace:', e);
       }
     }
 
-    workspace = localWorkspace || MOCK_DEMO_WORKSPACE;
+    const fallbackWorkspace = localWorkspace || MOCK_DEMO_WORKSPACE;
+    workspace = fallbackWorkspace;
     activeWorkspaceId = DEMO_WORKSPACE_ID;
     allWorkspaces = [
-      { id: DEMO_WORKSPACE_ID, name: workspace.name, slug: workspace.slug }
+      { id: DEMO_WORKSPACE_ID, name: fallbackWorkspace.name, slug: fallbackWorkspace.slug }
     ];
   }
 
-  const castWorkspace = workspace as Workspace;
+  if (!workspace) {
+    return (
+      <div className="min-h-screen bg-[#F8FAFC] flex items-center justify-center text-slate-600 text-sm">
+        워크스페이스를 불러올 수 없습니다. <a href="/login" className="text-emerald-600 font-bold ml-1 underline">로그인</a> 후 다시 시도해 주세요.
+      </div>
+    );
+  }
+
+  const castWorkspace = workspace;
 
   return (
     <div className="min-h-screen bg-[#F8FAFC] flex text-slate-800 font-sans">

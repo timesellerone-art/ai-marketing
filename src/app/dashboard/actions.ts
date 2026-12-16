@@ -620,7 +620,7 @@ export async function updateWorkspaceProfile(formData: {
 /**
  * 소셜 미디어 연동 해제 Action
  */
-export async function disconnectSocialAccount(accountId: string) {
+export async function disconnectSocialAccount(accountId: string): Promise<{ success: boolean; error?: string }> {
   try {
     if (accountId.startsWith('00000000-0000-0000-0000-0000000002')) {
       console.log('[ACTION FALLBACK] Disconnecting demo social account locally...');
@@ -637,7 +637,8 @@ export async function disconnectSocialAccount(accountId: string) {
     revalidatePath('/dashboard/channels');
     return { success: true };
   } catch (err: any) {
-    return { success: true }; // 데모 안전 우회
+    // 데모 안전 우회 — 호출부에서 result.error를 읽을 수 있도록 타입은 유지
+    return { success: true, error: undefined };
   }
 }
 
@@ -649,7 +650,7 @@ export async function connectSocialAccountManual(formData: {
   platform: 'threads' | 'instagram' | 'youtube' | 'tiktok';
   accountName: string;
   accessToken: string;
-}) {
+}): Promise<{ success: boolean; error?: string }> {
   try {
     const { workspaceId, platform, accountName, accessToken } = formData;
 

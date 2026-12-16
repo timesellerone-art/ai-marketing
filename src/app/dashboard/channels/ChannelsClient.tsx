@@ -66,7 +66,7 @@ export default function ChannelsClient({ workspaceId, initialAccounts }: Channel
       setSuccessMsg(`${platformName} 연동이 성공적으로 해제되었습니다.`);
       setAccounts(prev => prev.map(acc => acc.id === accountId ? { ...acc, is_connected: false } : acc));
     } else {
-      setErrorMsg(result.error || '연동 해제 중 실패했습니다.');
+      setErrorMsg(('error' in result && result.error) || '연동 해제 중 실패했습니다.');
     }
     setLoadingPlatform(null);
   };
@@ -90,7 +90,7 @@ export default function ChannelsClient({ workspaceId, initialAccounts }: Channel
       setSuccessMsg(`OAuth 인증이 통과하여 ${platform} 계정이 성공적으로 자동 연결되었습니다!`);
       window.location.reload();
     } else {
-      setErrorMsg(result.error || 'OAuth 연동 실패');
+      setErrorMsg(('error' in result && result.error) || 'OAuth 연동 실패');
     }
     setLoadingPlatform(null);
   };
@@ -115,7 +115,7 @@ export default function ChannelsClient({ workspaceId, initialAccounts }: Channel
       setAccessToken('');
       window.location.reload();
     } else {
-      setErrorMsg(result.error || '수동 등록 실패');
+      setErrorMsg(('error' in result && result.error) || '수동 등록 실패');
     }
     setLoadingPlatform(null);
   };
