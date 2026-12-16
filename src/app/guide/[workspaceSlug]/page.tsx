@@ -62,18 +62,18 @@ export default async function WorkspaceGuideListPage({
     : castPosts;
 
   return (
-    <div className="min-h-screen bg-slate-50 py-12 px-4 sm:px-6 lg:px-8">
+    <div className="min-h-screen bg-[#F8FAFC] py-12 px-4 sm:px-6 lg:px-8">
       <div className="max-w-6xl mx-auto">
         {/* 헤더: 브랜드 프로필 및 가치제안 */}
-        <header className="bg-gradient-to-br from-slate-900 via-slate-800 to-indigo-950 text-white rounded-3xl p-8 sm:p-12 shadow-lg mb-10 border border-slate-800">
+        <header className="bg-white border border-slate-200 rounded-2xl shadow-sm p-8 sm:p-12 mb-10">
           <div className="max-w-3xl">
-            <span className="bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 px-3 py-1 rounded-full text-xs font-semibold uppercase tracking-wider mb-4 inline-block">
+            <span className="bg-indigo-50 text-indigo-700 border border-indigo-100 px-3 py-1 rounded-full text-xs font-semibold uppercase tracking-wider mb-4 inline-block">
               {castWorkspace.industry} • 가이드 허브
             </span>
-            <h1 className="text-3xl sm:text-4xl lg:text-5xl font-extrabold tracking-tight mb-4 text-white">
+            <h1 className="text-3xl sm:text-4xl lg:text-5xl font-extrabold tracking-tight mb-4 text-slate-900">
               {castWorkspace.name} 공식 마케팅 블로그
             </h1>
-            <p className="text-lg text-slate-300 leading-relaxed mb-6">
+            <p className="text-lg text-slate-600 leading-relaxed mb-6">
               {castWorkspace.value_proposition}
             </p>
             <div className="flex">
@@ -81,7 +81,7 @@ export default async function WorkspaceGuideListPage({
                 href={castWorkspace.target_url}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="bg-indigo-500 hover:bg-indigo-600 text-white font-bold px-6 py-3 rounded-xl shadow-md transition duration-300 inline-flex items-center gap-2"
+                className="bg-indigo-600 hover:bg-indigo-700 text-white font-bold px-6 py-3 rounded-xl shadow-sm transition duration-300 inline-flex items-center gap-2"
               >
                 공식 홈페이지 방문하기 &rarr;
               </a>
@@ -90,7 +90,7 @@ export default async function WorkspaceGuideListPage({
         </header>
 
         {/* 필터 섹션 */}
-        <section className="mb-8 bg-white p-6 rounded-2xl shadow-sm border border-slate-100">
+        <section className="mb-8 bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
           <h2 className="text-sm font-bold text-slate-500 tracking-wider uppercase mb-3">
             카테고리 필터
           </h2>
@@ -141,25 +141,25 @@ export default async function WorkspaceGuideListPage({
               return (
                 <article
                   key={post.id}
-                  className="bg-white rounded-2xl shadow-sm border border-slate-100 overflow-hidden flex flex-col hover:scale-[1.02] hover:shadow-md transition duration-300"
+                  className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden flex flex-col hover:shadow-md transition duration-300"
                 >
                   {/* 카드뉴스 커버 썸네일 (존재 시 표출) */}
                   {post.card_image_urls && post.card_image_urls.length > 0 ? (
-                    <div className="aspect-[4/3] w-full overflow-hidden bg-slate-900 border-b border-slate-100 relative">
+                    <div className="aspect-[4/3] w-full overflow-hidden bg-slate-50 border-b border-slate-100 relative">
                       <img
                         src={post.card_image_urls[0]}
                         alt={post.seo_title || post.topic}
                         className="object-cover w-full h-full hover:scale-105 transition duration-500"
                         loading="lazy"
                       />
-                      <span className="absolute top-3 right-3 bg-slate-900/80 backdrop-blur-sm text-indigo-400 text-xs font-bold px-2.5 py-1 rounded-md border border-slate-700">
+                      <span className="absolute top-3 right-3 bg-white/95 text-indigo-700 text-xs font-bold px-2.5 py-1 rounded-md border border-slate-200 shadow-sm">
                         {post.card_image_urls.length} Slides
                       </span>
                     </div>
                   ) : (
-                    <div className="aspect-[4/3] w-full bg-gradient-to-br from-indigo-50 to-slate-100 border-b border-slate-100 flex items-center justify-center p-6 text-center">
-                      <span className="text-slate-400 font-semibold text-sm">
-                        {castWorkspace.name} Insight Guide
+                    <div className="aspect-[4/3] w-full bg-gradient-to-br from-indigo-50 to-violet-50 border-b border-slate-100 flex items-center justify-center p-6 text-center">
+                      <span className="text-slate-500 font-semibold text-sm">
+                        {castWorkspace.name} 가이드
                       </span>
                     </div>
                   )}
@@ -208,7 +208,7 @@ export default async function WorkspaceGuideListPage({
             })}
           </div>
         ) : (
-          <div className="text-center py-20 bg-white rounded-3xl border border-slate-100 shadow-sm">
+          <div className="text-center py-20 bg-white rounded-2xl border border-slate-200 shadow-sm">
             <p className="text-slate-400 text-lg mb-4">선택한 카테고리에 해당하는 발행 가이드가 아직 없습니다.</p>
             <Link
               href={`/guide/${workspaceSlug}`}

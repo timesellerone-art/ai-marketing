@@ -42,7 +42,7 @@ function ManualPageContent() {
       <aside className="w-64 border-r border-slate-200/80 bg-white flex flex-col justify-between p-6 shadow-[1px_0_3px_rgba(15,23,42,0.02)]">
         <div className="space-y-8">
           <div>
-            <span className="text-[10px] font-extrabold text-emerald-600 uppercase tracking-widest block mb-1">USER GUIDE</span>
+            <span className="text-[10px] font-extrabold text-indigo-600 uppercase tracking-widest block mb-1">USER GUIDE</span>
             <h2 className="text-lg font-bold text-slate-900 tracking-tight">
               시스템 사용설명서
             </h2>
@@ -58,11 +58,11 @@ function ManualPageContent() {
                   onClick={() => setActiveTab(item.id)}
                   className={`w-full text-left px-3 py-2 rounded-lg text-xs font-semibold flex items-center gap-2.5 transition cursor-pointer ${
                     isActive
-                      ? 'bg-emerald-50 text-emerald-700 shadow-sm border border-emerald-100'
+                      ? 'bg-indigo-50 text-indigo-700 shadow-sm border border-indigo-100'
                       : 'text-slate-600 hover:text-slate-900 hover:bg-slate-50'
                   }`}
                 >
-                  <Icon className={`w-3.5 h-3.5 ${isActive ? 'text-emerald-600' : 'text-slate-400'}`} />
+                  <Icon className={`w-3.5 h-3.5 ${isActive ? 'text-indigo-600' : 'text-slate-400'}`} />
                   <span>{item.label}</span>
                 </button>
               );
@@ -73,7 +73,7 @@ function ManualPageContent() {
         <div className="p-3 bg-slate-50 border border-slate-200/80 rounded-xl text-center">
           <a
             href={`/dashboard?workspace_id=${workspaceId}`}
-            className="block w-full py-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-lg text-xs transition"
+            className="block w-full py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-xl text-xs transition"
           >
             대시보드 홈으로
           </a>
@@ -81,12 +81,13 @@ function ManualPageContent() {
       </aside>
 
       {/* 2. 메인 설명서 콘텐츠 영역 */}
-      <main className="flex-1 overflow-y-auto p-8 lg:p-12 relative z-10 max-w-5xl mx-auto space-y-8">
+      <main className="flex-1 overflow-y-auto p-6 lg:p-10 relative z-10">
+        <div className="max-w-4xl mx-auto bg-white border border-slate-200 rounded-2xl p-8 space-y-8 shadow-sm">
         
         {/* 상단 공통 헤더 */}
         <div className="border-b border-slate-200 pb-5">
           <div className="flex items-center gap-2 mb-1.5">
-            <span className="px-2.5 py-0.5 bg-emerald-50 border border-emerald-200 rounded-full text-emerald-600 text-[10px] font-bold">
+            <span className="px-2.5 py-0.5 bg-indigo-50 border border-indigo-200 rounded-full text-indigo-600 text-[10px] font-bold">
               가이드라인 5분 마스터
             </span>
           </div>
@@ -104,7 +105,7 @@ function ManualPageContent() {
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div className="bg-white border border-slate-200/80 p-5 rounded-xl shadow-[0_1px_3px_rgba(15,23,42,0.04)]">
                 <h3 className="text-sm font-semibold text-slate-900 mb-3.5 flex items-center gap-2">
-                  <span className="p-1 bg-emerald-50 text-emerald-600 rounded-md text-xs">
+                  <span className="p-1 bg-indigo-50 text-indigo-600 rounded-md text-xs">
                     <Sparkles className="w-3.5 h-3.5" />
                   </span> 
                   자율 주행 AI 마케팅 에이전트
@@ -115,7 +116,7 @@ function ManualPageContent() {
               </div>
               <div className="bg-white border border-slate-200/80 p-5 rounded-xl shadow-[0_1px_3px_rgba(15,23,42,0.04)]">
                 <h3 className="text-sm font-semibold text-slate-900 mb-3.5 flex items-center gap-2">
-                  <span className="p-1 bg-emerald-50 text-emerald-600 rounded-md text-xs">
+                  <span className="p-1 bg-indigo-50 text-indigo-600 rounded-md text-xs">
                     <CreditCard className="w-3.5 h-3.5" />
                   </span>
                   원가 방어 및 최적화 아키텍처
@@ -132,22 +133,22 @@ function ManualPageContent() {
               <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
                 <div className="p-3.5 bg-slate-50 border border-slate-200/80 rounded-lg space-y-1.5 relative">
                   <span className="absolute top-2 right-2 text-slate-300 font-extrabold text-sm tabular-nums">01</span>
-                  <h4 className="font-bold text-emerald-600 text-xs">트렌드 분석가</h4>
+                  <h4 className="font-bold text-indigo-600 text-xs">트렌드 분석가</h4>
                   <p className="text-[11px] text-slate-500 leading-normal">브랜드 가치를 기준해 매번 겹치지 않는 가장 매혹적인 주제와 고유 영문 주소를 발굴합니다.</p>
                 </div>
                 <div className="p-3.5 bg-slate-50 border border-slate-200/80 rounded-lg space-y-1.5 relative">
                   <span className="absolute top-2 right-2 text-slate-300 font-extrabold text-sm tabular-nums">02</span>
-                  <h4 className="font-bold text-emerald-600 text-xs">멀티 채널 카피라이터</h4>
+                  <h4 className="font-bold text-indigo-600 text-xs">멀티 채널 카피라이터</h4>
                   <p className="text-[11px] text-slate-500 leading-normal">SEO형 1500자 원고, SNS 본문, 카드뉴스 텍스트, 네이버 카페 원고를 4대 톤앤매너에 맞춰 자동 전이 집필합니다.</p>
                 </div>
                 <div className="p-3.5 bg-slate-50 border border-slate-200/80 rounded-lg space-y-1.5 relative">
                   <span className="absolute top-2 right-2 text-slate-300 font-extrabold text-sm tabular-nums">03</span>
-                  <h4 className="font-bold text-emerald-600 text-xs">환각 & 금칙 비평가</h4>
+                  <h4 className="font-bold text-indigo-600 text-xs">환각 & 금칙 비평가</h4>
                   <p className="text-[11px] text-slate-500 leading-normal">금칙어나 가짜 할인율, 조작 후기 등의 환각(Hallucination) 현상을 정밀 실시간 채점하여 80점 도달 시까지 강제 자동 수정을 통제합니다.</p>
                 </div>
                 <div className="p-3.5 bg-slate-50 border border-slate-200/80 rounded-lg space-y-1.5 relative">
                   <span className="absolute top-2 right-2 text-slate-300 font-extrabold text-sm tabular-nums">04</span>
-                  <h4 className="font-bold text-emerald-600 text-xs">미디어 퍼블리셔</h4>
+                  <h4 className="font-bold text-indigo-600 text-xs">미디어 퍼블리셔</h4>
                   <p className="text-[11px] text-slate-500 leading-normal">Vercel OG 기반 고해상도 카드뉴스 캐러셀을 실시간 렌더링 드로잉한 뒤, 인스타그램/스레드 배포 및 예약을 집행합니다.</p>
                 </div>
               </div>
@@ -177,7 +178,7 @@ function ManualPageContent() {
                 <button
                   onClick={copyTipText}
                   className={`px-3 py-1.5 rounded-lg text-xs font-bold transition whitespace-nowrap flex items-center gap-1 cursor-pointer ${
-                    copiedText ? 'bg-emerald-600 text-white' : 'bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200/50'
+                    copiedText ? 'bg-indigo-600 text-white' : 'bg-indigo-50 text-indigo-700 hover:bg-indigo-100 border border-indigo-200/50'
                   }`}
                 >
                   {copiedText ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
@@ -188,14 +189,14 @@ function ManualPageContent() {
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div className="bg-white border border-slate-200/80 p-4 rounded-xl shadow-[0_1px_3px_rgba(15,23,42,0.04)] space-y-1">
-                <span className="text-[10px] font-extrabold text-emerald-600 tracking-wider">추천 가이드라인</span>
+                <span className="text-[10px] font-extrabold text-indigo-600 tracking-wider">추천 가이드라인</span>
                 <h4 className="font-bold text-slate-900 text-xs">안전 필터 금칙어 설정 권장</h4>
                 <p className="text-[11px] text-slate-500 leading-normal">
                   무조건, 100% 장담, 최고, 최고의 혁신 등 소셜 플랫폼이나 과대광고 심의에 위반되기 쉬운 단어들을 배제 금칙어 란에 쉼표로 구별해 등록하세요.
                 </p>
               </div>
               <div className="bg-white border border-slate-200/80 p-4 rounded-xl shadow-[0_1px_3px_rgba(15,23,42,0.04)] space-y-1">
-                <span className="text-[10px] font-extrabold text-emerald-600 tracking-wider">테마 가이드</span>
+                <span className="text-[10px] font-extrabold text-indigo-600 tracking-wider">테마 가이드</span>
                 <h4 className="font-bold text-slate-900 text-xs">브랜드 고유 디자인 테마 지정</h4>
                 <p className="text-[11px] text-slate-500 leading-normal">
                   모던 다크(테크/SaaS), 클린 라이트(뷰티/라이프), 에메랄드 프로(전문직/금융), 웜 에디토리얼(아날로그/인문) 중 자사 브랜드에 부합하는 그래픽 테마를 직접 선택하실 수 있습니다.
@@ -211,7 +212,7 @@ function ManualPageContent() {
             <h3 className="text-base font-semibold text-slate-900">소셜 미디어 플랫폼 채널 연동 안내</h3>
             
             <div className="bg-white border border-slate-200/80 p-5 rounded-xl shadow-[0_1px_3px_rgba(15,23,42,0.04)] space-y-3">
-              <h4 className="font-bold text-emerald-600 text-sm">Threads & Instagram Business 비즈니스 계정 자동 연동</h4>
+              <h4 className="font-bold text-indigo-600 text-sm">Threads & Instagram Business 비즈니스 계정 자동 연동</h4>
               <p className="text-xs text-slate-600 leading-relaxed">
                 대시보드의 [소셜 채널 연동] 메뉴에서 플랫폼 옆에 있는 연동 버튼을 터치하십시오. 페이스북/인스타 공식 OAuth 페이지로 이동하여 안전하게 권한을 수락하면 토큰이 자동 갱신 및 연동 보정됩니다.
               </p>
@@ -221,7 +222,7 @@ function ManualPageContent() {
             </div>
 
             <div className="bg-white border border-slate-200/80 p-5 rounded-xl shadow-[0_1px_3px_rgba(15,23,42,0.04)] space-y-3">
-              <h4 className="font-bold text-emerald-600 text-sm">네이버 블로그 및 카페를 위한 안심 발행 구조 (원클릭 복사함)</h4>
+              <h4 className="font-bold text-indigo-600 text-sm">네이버 블로그 및 카페를 위한 안심 발행 구조 (원클릭 복사함)</h4>
               <p className="text-xs text-slate-600 leading-relaxed">
                 네이버는 어뷰징 및 서드파티 발행 프로그램의 글을 인공지능이 즉각 저품질 필터링으로 차단합니다. 당사는 <strong>네이버 공식 SEO 랭킹(C-Rank 고득점)에서 고객님의 자사 블로그 상위 노출을 철저히 보호</strong>하기 위해 원클릭 복사대기함 방식을 제공합니다.
               </p>
@@ -244,7 +245,7 @@ function ManualPageContent() {
             
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               <div className="bg-white border border-slate-200/80 p-4 rounded-xl shadow-[0_1px_3px_rgba(15,23,42,0.04)] space-y-2">
-                <div className="w-8 h-8 bg-emerald-50 text-emerald-600 flex items-center justify-center rounded-lg text-xs font-bold">⚡</div>
+                <div className="w-8 h-8 bg-indigo-50 text-indigo-600 flex items-center justify-center rounded-lg text-xs font-bold">⚡</div>
                 <h4 className="font-bold text-slate-900 text-xs">지금 수동 1건 생성</h4>
                 <p className="text-[11px] text-slate-500 leading-relaxed">
                   자동 스케줄링 발행 시점을 기다릴 필요 없이 즉시 AI 마케터 팀에 새로운 원고 작성을 긴급 명령하여 바로 생성 테스트를 해보실 수 있습니다.
@@ -252,7 +253,7 @@ function ManualPageContent() {
               </div>
 
               <div className="bg-white border border-slate-200/80 p-4 rounded-xl shadow-[0_1px_3px_rgba(15,23,42,0.04)] space-y-2">
-                <div className="w-8 h-8 bg-emerald-50 text-emerald-600 flex items-center justify-center rounded-lg text-xs font-bold">🔘</div>
+                <div className="w-8 h-8 bg-indigo-50 text-indigo-600 flex items-center justify-center rounded-lg text-xs font-bold">🔘</div>
                 <h4 className="font-bold text-slate-900 text-xs">자율 발행 ON/OFF 스위치</h4>
                 <p className="text-[11px] text-slate-500 leading-relaxed">
                   매일 백그라운드 크론이 정해진 간격으로 글을 자율 기획하고 배포하는 프로세스를 통제합니다. 임시 일시 중단이 필요할 때 비상 브레이크로 유용합니다.
@@ -260,7 +261,7 @@ function ManualPageContent() {
               </div>
 
               <div className="bg-white border border-slate-200/80 p-4 rounded-xl shadow-[0_1px_3px_rgba(15,23,42,0.04)] space-y-2">
-                <div className="w-8 h-8 bg-emerald-50 text-emerald-600 flex items-center justify-center rounded-lg text-xs font-bold">🔍</div>
+                <div className="w-8 h-8 bg-indigo-50 text-indigo-600 flex items-center justify-center rounded-lg text-xs font-bold">🔍</div>
                 <h4 className="font-bold text-slate-900 text-xs">비평가 채점 피드백</h4>
                 <p className="text-[11px] text-slate-500 leading-relaxed">
                   금칙어 발견 등으로 점수가 80점 미만으로 낮게 채점되어 감점 사유가 남겨진 재작성 이력과, AI의 비평가 피드백 소구를 세밀하게 실시간 모니터할 수 있습니다.
@@ -294,10 +295,10 @@ function ManualPageContent() {
                 </div>
               </div>
 
-              <div className="bg-emerald-50/15 border border-emerald-200/60 p-5 rounded-xl relative overflow-hidden shadow-[0_1px_3px_rgba(15,23,42,0.04)] h-[170px] flex flex-col justify-between">
+              <div className="bg-indigo-50/15 border border-indigo-200/60 p-5 rounded-xl relative overflow-hidden shadow-[0_1px_3px_rgba(15,23,42,0.04)] h-[170px] flex flex-col justify-between">
                 <div>
-                  <div className="absolute top-0 right-0 px-2.5 py-0.5 bg-emerald-600 text-white text-[10px] font-bold rounded-bl-lg">인기 플랜</div>
-                  <h4 className="font-bold text-slate-900 text-sm">Pro 플랜 <span className="text-xs font-semibold text-emerald-600">/ 월 79,900원</span></h4>
+                  <div className="absolute top-0 right-0 px-2.5 py-0.5 bg-indigo-600 text-white text-[10px] font-bold rounded-bl-lg">인기 플랜</div>
+                  <h4 className="font-bold text-slate-900 text-sm">Pro 플랜 <span className="text-xs font-semibold text-indigo-600">/ 월 79,900원</span></h4>
                   <ul className="text-[11px] text-slate-600 space-y-1 pt-2 list-disc pl-4 leading-normal">
                     <li>월간 기본 90 Credits 고속 충전제공</li>
                     <li>카드뉴스 PNG 합성 및 <strong>고품질 AI 성우 음성 포함 숏폼 영상 원클릭 자동 제작</strong></li>
@@ -306,7 +307,7 @@ function ManualPageContent() {
               </div>
             </div>
 
-            <div className="p-4 bg-emerald-50 border border-emerald-100 text-emerald-800 text-xs rounded-xl font-medium leading-relaxed">
+            <div className="p-4 bg-indigo-50 border border-indigo-100 text-indigo-800 text-xs rounded-xl font-medium leading-relaxed">
               <strong>당사만의 유일한 크레딧 안심 차감 실드:</strong><br />
               자동 기획 중 어떠한 에러가 나거나 토큰 만료 등의 사유로 발행 실패(&quot;failed&quot;) 상태가 된 포스트는 <strong>크레딧 정산을 일절 집행하지 않고 차감 수치에서 자동 제외</strong>시킵니다. 오직 완벽하게 drafted/published 완료된 보석 같은 결과물만 안전 정산합니다!
             </div>
@@ -352,6 +353,7 @@ function ManualPageContent() {
           </div>
         )}
 
+        </div>
       </main>
       
       {/* 플로팅 AI 마케팅 상담창 연동 */}
@@ -363,8 +365,8 @@ function ManualPageContent() {
 export default function ManualPage() {
   return (
     <Suspense fallback={
-      <div className="min-h-screen bg-slate-50 flex flex-col items-center justify-center text-slate-500 font-sans gap-4">
-        <span className="animate-spin h-10 w-10 border-4 border-emerald-600 border-t-transparent rounded-full" />
+      <div className="min-h-screen bg-[#F8FAFC] flex flex-col items-center justify-center text-slate-500 font-sans gap-4">
+        <span className="animate-spin h-10 w-10 border-4 border-indigo-600 border-t-transparent rounded-full" />
         <span className="text-sm font-semibold text-slate-600">설명서 데이터를 수집하는 중입니다...</span>
       </div>
     }>

@@ -350,7 +350,7 @@ function MarkdownBody({
     />
   );
 
-  return <div className="prose prose-indigo prose-lg max-w-4xl mx-auto px-4 sm:px-6 overflow-x-hidden break-words">{finalContent}</div>;
+  return <div className="prose prose-slate prose-lg max-w-none overflow-x-hidden break-words">{finalContent}</div>;
 }
 
 /**
@@ -370,19 +370,19 @@ function CtaBanner({
   const trackingUrl = `/api/track/click?post_id=${postId}&target_url=${encodeURIComponent(targetUrl)}`;
 
   return (
-    <div className="my-10 p-8 bg-gradient-to-br from-slate-900 via-slate-800 to-indigo-950 text-white rounded-2xl shadow-xl border border-slate-700 flex flex-col md:flex-row items-center justify-between gap-6">
+    <div className="my-10 p-8 bg-white rounded-2xl shadow-sm border border-slate-200 flex flex-col md:flex-row items-center justify-between gap-6">
       <div className="flex-1 text-center md:text-left">
-        <span className="bg-indigo-500/25 text-indigo-300 border border-indigo-500/30 px-3 py-1 rounded-full text-xs font-semibold uppercase tracking-wider mb-3 inline-block">
+        <span className="bg-indigo-50 text-indigo-700 border border-indigo-100 px-3 py-1 rounded-full text-xs font-semibold uppercase tracking-wider mb-3 inline-block">
           {brandName} 공식 추천 바로가기
         </span>
-        <h4 className="text-2xl font-bold mb-2 tracking-tight">지금 공식 솔루션 시작하기</h4>
-        <p className="text-slate-300 text-sm leading-relaxed">{valueProposition}</p>
+        <h4 className="text-2xl font-bold mb-2 tracking-tight text-slate-900">지금 공식 솔루션 시작하기</h4>
+        <p className="text-slate-600 text-sm leading-relaxed">{valueProposition}</p>
       </div>
       <a
         href={trackingUrl}
         target="_blank"
         rel="noopener noreferrer"
-        className="w-full md:w-auto text-center bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700 text-white px-8 py-4 rounded-xl font-bold transition duration-300 text-lg shadow-lg hover:shadow-emerald-500/20 active:scale-95 whitespace-nowrap cursor-pointer"
+        className="w-full md:w-auto text-center bg-indigo-600 hover:bg-indigo-700 text-white px-8 py-4 rounded-xl font-bold transition duration-300 text-lg shadow-sm active:scale-95 whitespace-nowrap cursor-pointer"
       >
         공식 서비스 시작하기 &rarr;
       </a>
@@ -459,16 +459,20 @@ export default async function GuidePostPage({ params }: PageProps) {
   };
 
   return (
-    <article className="min-h-screen bg-slate-50 py-12 px-4 sm:px-6 overflow-x-hidden">
-      {/* 구조화 데이터 주입 */}
+    <article className="min-h-screen bg-[#F8FAFC] py-10 px-4 sm:px-6 overflow-x-hidden">
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
       />
 
-      <div className="max-w-4xl mx-auto px-4 sm:px-6 overflow-x-hidden break-words bg-white rounded-3xl shadow-sm border border-slate-100">
-        {/* 상단 히어로 배너 */}
-        <div className="p-8 sm:p-12 border-b border-slate-100 bg-gradient-to-b from-slate-50 to-white">
+      <div className="max-w-4xl mx-auto mb-6">
+        <a href={`/guide/${workspaceSlug}`} className="text-sm font-bold text-indigo-600 hover:text-indigo-700">
+          ← {castWorkspace.name} 가이드 허브
+        </a>
+      </div>
+
+      <div className="max-w-4xl mx-auto overflow-x-hidden break-words bg-white rounded-2xl shadow-sm border border-slate-200">
+        <div className="p-8 sm:p-12 border-b border-slate-100">
           <div className="flex flex-wrap gap-2 mb-4">
             <span className="bg-indigo-600 text-white text-[10px] font-bold px-3 py-1 rounded-full uppercase tracking-wider">
               {castWorkspace.name} 공식 가이드
@@ -483,21 +487,20 @@ export default async function GuidePostPage({ params }: PageProps) {
             ))}
           </div>
 
-          <h1 className="max-w-4xl mx-auto px-4 sm:px-6 overflow-x-hidden break-words text-3xl sm:text-4xl lg:text-5xl font-extrabold text-slate-900 tracking-tight leading-tight mb-6">
+          <h1 className="text-3xl sm:text-4xl font-extrabold text-slate-900 tracking-tight leading-tight mb-6 break-words">
             {castPost.seo_title}
           </h1>
 
           <div className="flex items-center text-sm text-slate-500 gap-4">
-            <span className="font-semibold text-slate-700">{castWorkspace.name} 전문 마케터</span>
+            <span className="font-semibold text-slate-700">{castWorkspace.name}</span>
             <span>•</span>
             <span>{new Date(castPost.created_at).toLocaleDateString('ko-KR', { year: 'numeric', month: 'long', day: 'numeric' })}</span>
           </div>
         </div>
 
-        {/* 대표 썸네일 카드 (Index 0) 배치 */}
         {castPost.card_image_urls && castPost.card_image_urls.length > 0 && (
-          <div className="px-8 pt-8 flex justify-center border-b border-slate-50 pb-8 bg-slate-50/50">
-            <div className="max-w-md w-full rounded-2xl shadow-md border border-slate-150 overflow-hidden bg-white">
+          <div className="px-8 pt-8 flex justify-center border-b border-slate-100 pb-8">
+            <div className="max-w-md w-full rounded-2xl shadow-sm border border-slate-200 overflow-hidden bg-white">
               <img
                 src={castPost.card_image_urls[0]}
                 alt="대표 가이드 카드"
@@ -507,8 +510,7 @@ export default async function GuidePostPage({ params }: PageProps) {
           </div>
         )}
 
-        {/* 가이드 콘텐츠 마크다운 바디 */}
-        <div className="p-8 sm:p-12 max-w-4xl mx-auto px-4 sm:px-6 overflow-x-hidden break-words">
+        <div className="p-8 sm:p-12 overflow-x-hidden break-words">
           {castPost.seo_content ? (
             <MarkdownBody
               content={castPost.seo_content}
