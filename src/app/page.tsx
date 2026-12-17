@@ -2,12 +2,133 @@
 
 import React, { useState } from 'react';
 import Link from 'next/link';
+import {
+  Type,
+  Image as ImageIcon,
+  Clapperboard,
+  Sparkles,
+  Layers,
+  MousePointer2,
+  Mic2,
+  Captions,
+  Upload,
+} from 'lucide-react';
 
 /**
- * 클링크형 화이트 + 로열 인디고 B2B SaaS 랜딩
+ * 미리캔버스형 화이트 + 로열 인디고 B2B SaaS 랜딩
+ * — 완성 에셋 쇼케이스 중심, 와이어프레임/스켈레톤 없음
  */
+
+const CAFE_IMG = 'https://images.unsplash.com/photo-1554118811-1e0d58224f24?auto=format&fit=crop&w=1200&q=80';
+const INTERIOR_IMG = 'https://images.unsplash.com/photo-1618221195710-dd6b41faaea6?auto=format&fit=crop&w=1200&q=80';
+const CONTRACT_IMG = 'https://images.unsplash.com/photo-1560448204-e02f11c3d0e2?auto=format&fit=crop&w=1200&q=80';
+const LEGAL_IMG = 'https://images.unsplash.com/photo-1450101499163-c8848c66ca85?auto=format&fit=crop&w=1200&q=80';
+const CLINIC_IMG = 'https://images.unsplash.com/photo-1579684385127-1ef15d508118?auto=format&fit=crop&w=1200&q=80';
+const SHOP_IMG = 'https://images.unsplash.com/photo-1441986300917-64674bd600d8?auto=format&fit=crop&w=1200&q=80';
+const FOOD_IMG = 'https://images.unsplash.com/photo-1414235077428-338989a2e8c0?auto=format&fit=crop&w=1200&q=80';
+const BOX_IMG = 'https://images.unsplash.com/photo-1600518464441-9154a4dea21b?auto=format&fit=crop&w=1200&q=80';
+
+const VOICE_CHIPS = [
+  { name: '서연', desc: '20대 밝은 톤' },
+  { name: '지훈', desc: '30대 신뢰감' },
+  { name: '현우', desc: '40대 중후반' },
+  { name: '민지', desc: '20대 트렌디' },
+  { name: '하준', desc: '20대 담백' },
+  { name: '수아', desc: '30대 아나운서' },
+  { name: '도윤', desc: '30대 전문가' },
+  { name: '예린', desc: '40대 따뜻한 톤' },
+];
+
+type IndustryId = 'cafe' | 'clinic' | 'legal' | 'estate' | 'shop';
+
+const INDUSTRIES: { id: IndustryId; label: string }[] = [
+  { id: 'cafe', label: '카페·음식점' },
+  { id: 'clinic', label: '병원·클리닉' },
+  { id: 'legal', label: '법률·세무 전문직' },
+  { id: 'estate', label: '부동산·인테리어' },
+  { id: 'shop', label: '온라인 쇼핑몰' },
+];
+
+const TEMPLATES: Record<IndustryId, { kind: '카드뉴스' | '숏폼' | '블로그'; title: string; caption: string; img: string }[]> = {
+  cafe: [
+    { kind: '카드뉴스', title: '오픈 3주 만에 웨이팅이 생긴 이유', caption: '성수동 로컬 카페 5장 캐러셀', img: CAFE_IMG },
+    { kind: '숏폼', title: '시그니처 라떼는 이렇게 나옵니다', caption: '9:16 릴스 · 성우 서연', img: FOOD_IMG },
+    { kind: '블로그', title: '단골이 늘면 매출이 바뀌는 메뉴판 카피', caption: 'SEO 가이드 1,720자', img: CAFE_IMG },
+    { kind: '카드뉴스', title: '주말 브런치 라인업 한 장 요약', caption: '인스타 피드용 1080×1350', img: FOOD_IMG },
+  ],
+  clinic: [
+    { kind: '카드뉴스', title: '첫 방문 전 꼭 알아야 할 3가지', caption: '피부과 상담 전환 캐러셀', img: CLINIC_IMG },
+    { kind: '숏폼', title: '시술 전후, 이렇게 달라집니다', caption: '쇼츠 35초 · 성우 수아', img: CLINIC_IMG },
+    { kind: '블로그', title: '건강보험 적용, 어디까지 가능한가', caption: '검색 유입형 칼럼', img: CLINIC_IMG },
+    { kind: '카드뉴스', title: '예약 전 체크리스트 PDF', caption: 'CTA 엔딩 슬라이드 포함', img: CLINIC_IMG },
+  ],
+  legal: [
+    { kind: '카드뉴스', title: '전세 계약 전 꼭 확인할 특약', caption: '법률 콘텐츠 5장', img: LEGAL_IMG },
+    { kind: '숏폼', title: '모르면 보증금 날립니다', caption: '틱톡·릴스 동시 출력', img: CONTRACT_IMG },
+    { kind: '블로그', title: '보증금 지키는 필수 특약 4가지 총정리', caption: 'SEO 점수 98점 원고', img: LEGAL_IMG },
+    { kind: '카드뉴스', title: '무료 체크리스트 PDF 받기', caption: '전환 CTA 엔딩 카드', img: LEGAL_IMG },
+  ],
+  estate: [
+    { kind: '카드뉴스', title: '첫 집 마련 전 놓치기 쉬운 비용', caption: '부동산 에디토리얼 4장', img: CONTRACT_IMG },
+    { kind: '숏폼', title: '이사·도배비부터 매월 관리비까지', caption: '9:16 라이프스타일 컷', img: BOX_IMG },
+    { kind: '블로그', title: '매매가만 보면 낭패 보는 이유', caption: '네이버 상위 노출형', img: INTERIOR_IMG },
+    { kind: '카드뉴스', title: '인테리어 견적, 이렇게 비교하세요', caption: '현장 사진 매거진 톤', img: INTERIOR_IMG },
+  ],
+  shop: [
+    { kind: '카드뉴스', title: '이번 주 신상, 왜 품절됐을까', caption: '쇼핑몰 캐러셀 5장', img: SHOP_IMG },
+    { kind: '숏폼', title: '언박싱 3초 훅 + 구매 CTA', caption: '릴스 자동 업로드', img: SHOP_IMG },
+    { kind: '블로그', title: '재구매를 만드는 상세페이지 카피', caption: 'SEO · 전환 동시 설계', img: SHOP_IMG },
+    { kind: '카드뉴스', title: '후기 기반 신뢰 슬라이드', caption: '리뷰 하이라이트 카드', img: SHOP_IMG },
+  ],
+};
+
+function SafePhoto({
+  src,
+  alt,
+  className = '',
+}: {
+  src: string;
+  alt: string;
+  className?: string;
+}) {
+  const [ok, setOk] = useState(true);
+  return (
+    <div className={`relative overflow-hidden bg-gradient-to-br from-indigo-600 via-indigo-700 to-violet-600 ${className}`}>
+      {ok && (
+        <img
+          src={src}
+          alt={alt}
+          className="absolute inset-0 h-full w-full object-cover"
+          onError={() => setOk(false)}
+        />
+      )}
+    </div>
+  );
+}
+
+function Waveform() {
+  return (
+    <div className="flex items-end gap-[3px] h-8">
+      {Array.from({ length: 22 }).map((_, i) => (
+        <span
+          key={i}
+          className="audio-bar w-[3px] rounded-full bg-yellow-400"
+          style={{
+            height: `${28 + ((i * 17) % 48)}%`,
+            animationDelay: `${(i % 8) * 0.08}s`,
+          }}
+        />
+      ))}
+    </div>
+  );
+}
+
 export default function LandingPage() {
   const [previewTab, setPreviewTab] = useState<'blog' | 'card' | 'short'>('blog');
+  const [heroVoice, setHeroVoice] = useState(0);
+  const [autoPublish, setAutoPublish] = useState(true);
+  const [shortVoice, setShortVoice] = useState(0);
+  const [industry, setIndustry] = useState<IndustryId>('estate');
 
   return (
     <div className="bg-[#F8FAFC] text-slate-900 min-h-screen font-sans selection:bg-indigo-100 selection:text-indigo-900">
@@ -25,6 +146,7 @@ export default function LandingPage() {
           <nav className="hidden md:flex items-center gap-8 text-sm font-semibold text-slate-600">
             <a href="#features" className="hover:text-indigo-600 transition">기능</a>
             <a href="#preview" className="hover:text-indigo-600 transition">생성 예시</a>
+            <a href="#templates" className="hover:text-indigo-600 transition">업종 템플릿</a>
             <a href="#pricing" className="hover:text-indigo-600 transition">요금제</a>
           </nav>
           <div className="flex items-center gap-3">
@@ -45,7 +167,7 @@ export default function LandingPage() {
       <section className="relative overflow-hidden border-b border-slate-200 bg-white">
         <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,rgba(79,70,229,0.08),transparent_50%)]" />
         <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_bottom_left,rgba(124,58,237,0.06),transparent_45%)]" />
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16 lg:py-24 relative z-10 grid lg:grid-cols-2 gap-12 lg:gap-16 items-center">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14 lg:py-20 relative z-10 grid lg:grid-cols-[minmax(0,0.92fr)_minmax(0,1.08fr)] gap-10 lg:gap-12 items-center">
           <div>
             <p className="text-xs font-bold text-indigo-600 tracking-wider uppercase mb-4">
               1인 기업 · 소상공인 전용
@@ -75,35 +197,115 @@ export default function LandingPage() {
             </div>
           </div>
 
-          {/* 우측 목업 카드 스택 */}
-          <div className="relative grid gap-4 sm:grid-cols-3 lg:grid-cols-1 xl:grid-cols-3">
-            <div className="bg-white border border-slate-200 rounded-2xl shadow-sm p-4 sm:col-span-1">
-              <span className="text-[10px] font-bold text-violet-600 uppercase tracking-wider">SEO Blog</span>
-              <div className="mt-3 space-y-2">
-                <div className="h-2.5 w-4/5 bg-slate-200 rounded" />
-                <div className="h-2 w-full bg-slate-100 rounded" />
-                <div className="h-2 w-5/6 bg-slate-100 rounded" />
-                <div className="h-2 w-3/4 bg-slate-100 rounded" />
-                <div className="mt-4 h-16 bg-indigo-50 border border-indigo-100 rounded-xl" />
+          {/* 올인원 AI 마케팅 스튜디오 목업 */}
+          <div className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
+            <div className="h-11 px-4 border-b border-slate-200 flex items-center justify-between bg-slate-50/80">
+              <div className="flex items-center gap-1.5">
+                <span className="h-2.5 w-2.5 rounded-full bg-slate-300" />
+                <span className="h-2.5 w-2.5 rounded-full bg-slate-300" />
+                <span className="h-2.5 w-2.5 rounded-full bg-indigo-500" />
               </div>
-              <p className="text-[11px] text-slate-500 mt-3 font-medium">검색 유입용 가이드 글</p>
+              <p className="text-[11px] font-bold text-slate-700 tracking-tight">올인원 AI 마케팅 스튜디오</p>
+              <span className="text-[10px] font-bold text-indigo-600 bg-indigo-50 border border-indigo-100 px-2 py-0.5 rounded-full">LIVE</span>
             </div>
-            <div className="bg-white border border-slate-200 rounded-2xl shadow-sm p-4">
-              <span className="text-[10px] font-bold text-indigo-600 uppercase tracking-wider">Card News</span>
-              <div className="mt-3 aspect-square rounded-xl bg-gradient-to-br from-indigo-50 to-violet-50 border border-slate-100 flex items-center justify-center">
-                <div className="text-center px-3">
-                  <p className="text-xs font-extrabold text-slate-800">4~5장 슬라이드</p>
-                  <p className="text-[10px] text-slate-500 mt-1">1080×1350</p>
+            <div className="flex min-h-[420px]">
+              <aside className="hidden sm:flex w-12 border-r border-slate-200 bg-white flex-col items-center py-3 gap-1">
+                {[MousePointer2, Type, ImageIcon, Clapperboard, Sparkles, Layers].map((Icon, idx) => (
+                  <span
+                    key={idx}
+                    className={`h-8 w-8 rounded-lg flex items-center justify-center ${
+                      idx === 3 ? 'bg-indigo-600 text-white' : 'text-slate-400 hover:bg-slate-50 hover:text-indigo-600'
+                    }`}
+                  >
+                    <Icon className="w-4 h-4" strokeWidth={1.85} />
+                  </span>
+                ))}
+              </aside>
+
+              <div className="flex-1 bg-[#F8FAFC] p-3 sm:p-4 min-w-0">
+                <div className="relative h-full min-h-[380px] rounded-xl overflow-hidden border border-slate-200 shadow-sm">
+                  <SafePhoto src={CAFE_IMG} alt="성수동 로컬 카페 매거진 커버" className="absolute inset-0" />
+                  <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/15 to-black/5" />
+                  <div className="absolute top-4 left-4 flex items-center gap-2">
+                    <span className="bg-yellow-400 text-slate-900 text-[10px] font-extrabold px-2.5 py-1 rounded-full">
+                      CARD NEWS
+                    </span>
+                    <span className="bg-white/15 backdrop-blur text-white text-[10px] font-bold px-2.5 py-1 rounded-full border border-white/20">
+                      1080×1350
+                    </span>
+                  </div>
+                  <div className="absolute bottom-5 left-4 right-28 sm:right-32">
+                    <p className="text-white text-xl sm:text-2xl font-extrabold leading-snug tracking-tight drop-shadow-md">
+                      성수동 로컬 카페,
+                      <br />
+                      오픈 3주 만에 웨이팅 만든
+                      <br />
+                      콘텐츠 전략
+                    </p>
+                    <p className="text-white/80 text-[11px] mt-2 font-medium">AI 매거진 타이포 · 실사 배경 합성</p>
+                  </div>
+                  <div className="absolute right-3 bottom-3 w-[72px] sm:w-[86px] aspect-[9/16] rounded-xl overflow-hidden border-2 border-white shadow-lg">
+                    <SafePhoto src={FOOD_IMG} alt="9:16 숏폼 프리뷰" className="absolute inset-0" />
+                    <div className="absolute inset-0 bg-black/25" />
+                    <span className="absolute top-1.5 left-1/2 -translate-x-1/2 bg-yellow-400 text-[8px] font-extrabold px-1.5 py-0.5 rounded-full text-slate-900 whitespace-nowrap">
+                      SHORTS
+                    </span>
+                    <span className="absolute bottom-1.5 left-1/2 -translate-x-1/2 text-white text-[8px] font-bold">9:16</span>
+                  </div>
                 </div>
               </div>
-              <p className="text-[11px] text-slate-500 mt-3 font-medium">인스타 캐러셀</p>
-            </div>
-            <div className="bg-white border border-slate-200 rounded-2xl shadow-sm p-4 flex flex-col">
-              <span className="text-[10px] font-bold text-violet-600 uppercase tracking-wider">Shorts 9:16</span>
-              <div className="mt-3 mx-auto w-24 aspect-[9/16] rounded-xl bg-slate-900 border border-slate-800 shadow-sm flex items-end justify-center pb-3">
-                <span className="text-[9px] text-white/80 font-bold">AI 성우 · 자막</span>
-              </div>
-              <p className="text-[11px] text-slate-500 mt-3 font-medium text-center">쇼츠·릴스·틱톡</p>
+
+              <aside className="hidden md:flex w-[200px] border-l border-slate-200 bg-white p-3 flex-col gap-3">
+                <div>
+                  <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-2 flex items-center gap-1">
+                    <Mic2 className="w-3 h-3 text-indigo-600" /> AI 성우
+                  </p>
+                  <div className="space-y-1">
+                    {VOICE_CHIPS.slice(0, 3).map((v, idx) => (
+                      <button
+                        key={v.name}
+                        type="button"
+                        onClick={() => setHeroVoice(idx)}
+                        className={`w-full text-left px-2.5 py-1.5 rounded-lg text-[11px] font-bold border transition ${
+                          heroVoice === idx
+                            ? 'bg-indigo-50 border-indigo-600 text-indigo-700'
+                            : 'bg-white border-slate-200 text-slate-600 hover:border-indigo-200'
+                        }`}
+                      >
+                        {v.name} · {v.desc}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div>
+                  <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-2 flex items-center gap-1">
+                    <Captions className="w-3 h-3 text-indigo-600" /> 자막 스타일
+                  </p>
+                  <div className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2">
+                    <p className="text-[11px] font-extrabold text-slate-900">매거진 하이라이트</p>
+                    <p className="text-[10px] text-slate-500 mt-0.5">노란 강조 · 흰 본문 · 검정 외곽</p>
+                  </div>
+                </div>
+                <div className="mt-auto rounded-xl border border-slate-200 p-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-[11px] font-bold text-slate-800 flex items-center gap-1">
+                      <Upload className="w-3 h-3 text-indigo-600" /> 자동 발행
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setAutoPublish((v) => !v)}
+                      className={`relative inline-flex h-5 w-9 rounded-full transition ${autoPublish ? 'bg-indigo-600' : 'bg-slate-200'}`}
+                      aria-label="자동 발행 스위치"
+                    >
+                      <span
+                        className="absolute top-0.5 h-4 w-4 rounded-full bg-white shadow-sm transition"
+                        style={{ left: autoPublish ? '18px' : '2px' }}
+                      />
+                    </button>
+                  </div>
+                  <p className="text-[10px] text-slate-500 mt-1.5 leading-snug">릴스 · 쇼츠 · 틱톡 예약 업로드</p>
+                </div>
+              </aside>
             </div>
           </div>
         </div>
@@ -146,9 +348,9 @@ export default function LandingPage() {
             <h2 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-slate-900 mb-3">
               생성 예시 미리보기
             </h2>
-            <p className="text-slate-500 text-sm sm:text-base">한 번의 파이프라인으로 나오는 결과물 형태입니다.</p>
+            <p className="text-slate-500 text-sm sm:text-base">업로드해도 손색없는 실제 완성 결과물입니다.</p>
           </div>
-          <div className="flex justify-center gap-2 mb-8">
+          <div className="flex justify-center gap-2 mb-10">
             {([
               { id: 'blog' as const, label: 'SEO 블로그' },
               { id: 'card' as const, label: '카드뉴스' },
@@ -168,40 +370,259 @@ export default function LandingPage() {
               </button>
             ))}
           </div>
-          <div className="max-w-3xl mx-auto bg-white border border-slate-200 rounded-2xl shadow-sm p-6 sm:p-8 min-h-[220px]">
-            {previewTab === 'blog' && (
-              <div className="space-y-3">
-                <span className="text-[10px] font-bold text-indigo-600 uppercase">Guide Article</span>
-                <h3 className="text-xl font-extrabold text-slate-900">전세 만기 전, 꼭 확인해야 할 특약 체크리스트</h3>
-                <p className="text-sm text-slate-500 leading-relaxed">
-                  도입부 공감 → 핵심 기준 정리 → 실전 체크리스트 → 자연스러운 브랜드 소개 → CTA 구조로, 검색 유입에 맞춘 1,500자 이상 원고가 자동 생성됩니다.
-                </p>
-              </div>
-            )}
-            {previewTab === 'card' && (
-              <div className="grid grid-cols-4 gap-3">
-                {[1, 2, 3, 4].map((n) => (
-                  <div key={n} className="aspect-[4/5] rounded-xl border border-slate-200 bg-gradient-to-b from-slate-50 to-indigo-50 flex items-center justify-center">
-                    <span className="text-xs font-bold text-slate-500">{n}장</span>
+
+          {previewTab === 'blog' && (
+            <div className="grid lg:grid-cols-5 gap-6 items-start">
+              <article className="lg:col-span-3 bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
+                <SafePhoto src={CONTRACT_IMG} alt="전세 특약 가이드 커버" className="h-52 sm:h-64" />
+                <div className="p-6 sm:p-8">
+                  <span className="text-[10px] font-extrabold text-indigo-600 uppercase tracking-wider">매거진 칼럼 · SEO</span>
+                  <h3 className="text-2xl sm:text-[28px] font-extrabold text-slate-900 leading-snug mt-2 mb-3">
+                    전세 만기 전, 보증금 지키는 필수 특약 4가지 총정리
+                  </h3>
+                  <p className="text-sm text-slate-500 font-medium mb-6">부동산 전문 에디토리얼 · 1,850자 · 상담 CTA 포함</p>
+                  <h4 className="text-sm font-extrabold text-slate-900 mb-2">만기 3개월 전, 이 네 줄을 계약서에 넣으세요</h4>
+                  <p className="text-sm text-slate-600 leading-relaxed mb-5">
+                    매매가만 보고 계약을 밀어붙이면, 이사 당일 보증금이 묶입니다. 을구 근저당과 보증보험 반려 조항을
+                    특약으로 고정해야 협상력이 생깁니다.
+                  </p>
+                  <ul className="space-y-2.5">
+                    {[
+                      '등기부등본 을구 — 선순위 채권이 보증금보다 큰지 계산',
+                      '보증보험 반려 시 계약 무효 · 계약금 반환 특약',
+                      '전세 만기 2개월 전 갱신/반환 의사 서면 통지',
+                      '이사 당일 잔금과 열쇠 교환을 동시 이행으로 명시',
+                    ].map((item) => (
+                      <li key={item} className="flex gap-2.5 text-sm text-slate-700">
+                        <span className="mt-0.5 h-5 w-5 shrink-0 rounded-md bg-indigo-600 text-white text-[10px] font-extrabold flex items-center justify-center">✓</span>
+                        {item}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              </article>
+              <div className="lg:col-span-2 space-y-4">
+                <div className="bg-white border border-slate-200 rounded-2xl shadow-sm p-5">
+                  <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">검색 SEO 점수</p>
+                  <p className="text-4xl font-extrabold text-indigo-600 mt-1 tabular-nums">98<span className="text-lg text-slate-400">점</span></p>
+                  <div className="mt-3 h-2 rounded-full bg-slate-100 overflow-hidden">
+                    <div className="h-full w-[98%] bg-indigo-600 rounded-full" />
                   </div>
-                ))}
-              </div>
-            )}
-            {previewTab === 'short' && (
-              <div className="flex justify-center">
-                <div className="w-40 aspect-[9/16] rounded-2xl border border-slate-200 bg-slate-900 shadow-sm flex flex-col items-center justify-between py-6 px-3">
-                  <span className="text-[10px] bg-yellow-400 text-slate-900 font-extrabold px-2 py-0.5 rounded-full">브랜드명</span>
-                  <p className="text-white text-xs font-bold text-center leading-snug">핵심 카피 2줄</p>
-                  <p className="text-[10px] text-white/80">하단 자막 · AI 성우</p>
+                  <p className="text-xs text-slate-500 mt-2">제목 · H2 · 체크리스트 · 내부링크 구조 자동 배치</p>
+                </div>
+                <div className="bg-white border border-slate-200 rounded-2xl shadow-sm p-5">
+                  <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">본문 자동 작성</p>
+                  <p className="text-3xl font-extrabold text-slate-900 mt-1 tabular-nums">1,850자</p>
+                  <p className="text-xs text-slate-500 mt-2 leading-relaxed">도입 공감 → 기준 정리 → 실전 체크리스트 → 브랜드 소개 흐름</p>
+                </div>
+                <div className="bg-indigo-600 rounded-2xl shadow-sm p-5 text-white">
+                  <p className="text-[10px] font-bold text-indigo-100 uppercase tracking-wider">상담 CTA 버튼</p>
+                  <p className="text-lg font-extrabold mt-1">자동 삽입 완료</p>
+                  <div className="mt-4 bg-white text-indigo-700 text-center text-sm font-extrabold py-2.5 rounded-xl">
+                    무료 특약 상담 받기
+                  </div>
                 </div>
               </div>
-            )}
+            </div>
+          )}
+
+          {previewTab === 'card' && (
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+              {/* 1장 표지 */}
+              <div className="aspect-[4/5] rounded-2xl overflow-hidden border border-slate-200 shadow-sm relative">
+                <SafePhoto src={CONTRACT_IMG} alt="전세 계약 표지" className="absolute inset-0" />
+                <div className="absolute inset-0 bg-gradient-to-t from-indigo-950/80 via-indigo-900/25 to-black/10" />
+                <span className="absolute top-4 left-4 text-[10px] font-extrabold tracking-[0.2em] text-white/80">01 / 05 SWIPE →</span>
+                <div className="absolute bottom-5 left-4 right-4">
+                  <span className="inline-block bg-yellow-400 text-slate-900 text-[10px] font-extrabold px-2 py-0.5 rounded-full mb-2">COVER</span>
+                  <p className="text-white text-lg sm:text-xl font-extrabold leading-snug">
+                    전세 계약 전,
+                    <br />
+                    이것만은 꼭
+                    <br />
+                    확인하세요
+                  </p>
+                </div>
+              </div>
+
+              {/* 2장 포인트 1 */}
+              <div className="aspect-[4/5] rounded-2xl overflow-hidden border border-slate-200 shadow-sm bg-[#FAF7F2] p-4 sm:p-5 flex flex-col">
+                <span className="self-start bg-indigo-600 text-white text-[10px] font-extrabold px-2 py-1 rounded-full">CHECK 01</span>
+                <h4 className="text-base sm:text-lg font-extrabold text-slate-900 leading-snug mt-4">
+                  등기부등본 을구,
+                  <br />
+                  근저당권 설정액 계산법
+                </h4>
+                <p className="text-[11px] text-slate-500 mt-2 leading-relaxed">선순위 채권이 보증금보다 크면 반환 순위가 밀립니다.</p>
+                <div className="mt-auto bg-white border border-slate-200 rounded-xl p-3 space-y-1.5">
+                  <div className="flex justify-between text-[11px] font-bold">
+                    <span className="text-slate-500">보증금</span>
+                    <span className="text-slate-900 tabular-nums">2.4억</span>
+                  </div>
+                  <div className="flex justify-between text-[11px] font-bold">
+                    <span className="text-slate-500">을구 근저당</span>
+                    <span className="text-rose-600 tabular-nums">1.8억</span>
+                  </div>
+                  <div className="h-px bg-slate-100" />
+                  <div className="flex justify-between text-[11px] font-extrabold">
+                    <span className="text-indigo-600">여유 담보</span>
+                    <span className="text-indigo-600 tabular-nums">0.6억</span>
+                  </div>
+                </div>
+              </div>
+
+              {/* 3장 포인트 2 */}
+              <div className="aspect-[4/5] rounded-2xl overflow-hidden border-2 border-indigo-600 shadow-sm bg-indigo-600 p-4 sm:p-5 flex flex-col text-white">
+                <span className="self-start bg-white text-indigo-700 text-[10px] font-extrabold px-2 py-1 rounded-full">CHECK 02</span>
+                <h4 className="text-base sm:text-lg font-extrabold leading-snug mt-4">
+                  보증보험 반려 시
+                  <br />
+                  계약 무효 특약 문구
+                </h4>
+                <blockquote className="mt-auto bg-indigo-500/40 border border-white/20 rounded-xl p-3">
+                  <p className="text-[11px] leading-relaxed font-medium">
+                    “임차인의 보증보험 가입이 반려될 경우 본 계약은 무효로 하며, 계약금은 즉시 원금 반환한다.”
+                  </p>
+                  <p className="text-[10px] text-indigo-100 mt-2 font-bold">— 실제 특약 인용 예시</p>
+                </blockquote>
+              </div>
+
+              {/* 4장 CTA */}
+              <div className="aspect-[4/5] rounded-2xl overflow-hidden border border-slate-200 shadow-sm bg-white p-4 sm:p-5 flex flex-col items-center text-center">
+                <span className="text-[10px] font-extrabold text-indigo-600 tracking-widest uppercase">AI Marketing Team</span>
+                <div className="h-12 w-12 rounded-2xl bg-indigo-600 text-white font-extrabold flex items-center justify-center mt-5 mb-4 text-lg">A</div>
+                <h4 className="text-lg font-extrabold text-slate-900 leading-snug">
+                  무료 체크리스트 PDF
+                  <br />
+                  지금 받기
+                </h4>
+                <p className="text-[11px] text-slate-500 mt-2 leading-relaxed">특약 4줄 · 을구 계산표 · 상담 CTA까지 한 세트</p>
+                <span className="mt-auto w-full bg-indigo-600 text-white text-xs font-extrabold py-2.5 rounded-xl">
+                  다운로드 →
+                </span>
+              </div>
+            </div>
+          )}
+
+          {previewTab === 'short' && (
+            <div className="grid lg:grid-cols-[minmax(0,280px)_1fr] gap-8 items-start max-w-5xl mx-auto">
+              <div className="mx-auto w-[240px] rounded-[2rem] border-[6px] border-slate-200 bg-white shadow-sm overflow-hidden aspect-[9/16] relative">
+                <SafePhoto src={INTERIOR_IMG} alt="숏폼 라이프스타일 배경" className="absolute inset-0" />
+                <div className="absolute inset-0 bg-gradient-to-b from-black/40 via-black/10 to-black/55" />
+                <div className="absolute top-5 left-3 right-3 text-center">
+                  <span className="inline-block bg-yellow-400 text-slate-900 text-[10px] font-extrabold px-2 py-0.5 rounded-full mb-2">HOOK</span>
+                  <p className="text-white text-[17px] font-extrabold leading-snug drop-shadow">모르면 보증금 날립니다</p>
+                </div>
+                <div className="absolute inset-x-3 top-[42%] text-center">
+                  <p className="text-white text-sm font-extrabold leading-snug">
+                    을구 근저당만 보고도
+                    <br />
+                    <span className="bg-yellow-400 text-slate-900 px-1.5">계약 무효 특약</span>을
+                    <br />
+                    넣어야 합니다
+                  </p>
+                </div>
+                <div className="absolute bottom-4 left-3 right-3 space-y-2">
+                  <Waveform />
+                  <div className="h-1 rounded-full bg-white/25 overflow-hidden">
+                    <div className="h-full w-[40%] bg-yellow-400 rounded-full" />
+                  </div>
+                  <div className="flex justify-between text-[10px] font-bold text-white/90 tabular-nums">
+                    <span>00:14</span>
+                    <span>00:35</span>
+                  </div>
+                </div>
+              </div>
+
+              <div className="space-y-4">
+                <div className="bg-white border border-slate-200 rounded-2xl shadow-sm p-5">
+                  <p className="text-xs font-extrabold text-slate-900 mb-3">8종 한국어 AI 성우</p>
+                  <div className="flex flex-wrap gap-2">
+                    {VOICE_CHIPS.map((v, idx) => (
+                      <button
+                        key={v.name}
+                        type="button"
+                        onClick={() => setShortVoice(idx)}
+                        className={`px-3 py-1.5 rounded-full text-[11px] font-bold border transition ${
+                          shortVoice === idx
+                            ? 'bg-indigo-600 text-white border-indigo-600'
+                            : 'bg-white text-slate-600 border-slate-200 hover:border-indigo-300'
+                        }`}
+                      >
+                        {v.name} · {v.desc}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div className="bg-white border border-slate-200 rounded-2xl shadow-sm p-5">
+                  <p className="text-[10px] font-bold text-indigo-600 uppercase tracking-wider">출력 스펙</p>
+                  <p className="text-lg font-extrabold text-slate-900 mt-1">1080×1920 표준 H.264 MP4</p>
+                  <p className="text-xs text-slate-500 mt-1">AAC 오디오 · fast-start moov · 릴스 업로드 호환</p>
+                </div>
+                <div className="bg-white border border-slate-200 rounded-2xl shadow-sm p-5">
+                  <p className="text-[10px] font-bold text-violet-600 uppercase tracking-wider">원클릭 자동 업로드</p>
+                  <p className="text-sm font-extrabold text-slate-900 mt-1">인스타 릴스 · 유튜브 쇼츠 · 틱톡</p>
+                  <p className="text-xs text-slate-500 mt-1">한 번 생성하면 세 채널 예약 발행까지 이어집니다.</p>
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+      </section>
+
+      {/* 업종별 템플릿 갤러리 */}
+      <section id="templates" className="py-20">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="text-center mb-8">
+            <p className="text-xs font-bold text-indigo-600 tracking-wider uppercase mb-2">Industry Templates</p>
+            <h2 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-slate-900 mb-3">
+              업종별 즉시 적용 템플릿
+            </h2>
+            <p className="text-slate-500 text-sm sm:text-base">내 업종을 고르면, 바로 쓸 수 있는 카드뉴스·숏폼이 깔립니다.</p>
+          </div>
+          <div className="flex flex-wrap justify-center gap-2 mb-10">
+            {INDUSTRIES.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setIndustry(item.id)}
+                className={`px-4 py-2 rounded-full text-sm font-bold border transition ${
+                  industry === item.id
+                    ? 'bg-indigo-600 text-white border-indigo-600'
+                    : 'bg-white text-slate-600 border-slate-200 hover:border-indigo-300'
+                }`}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
+          <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-5">
+            {TEMPLATES[industry].map((card) => (
+              <div key={card.title} className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden group">
+                <div className="relative h-44">
+                  <SafePhoto src={card.img} alt={card.title} className="absolute inset-0" />
+                  <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/10 to-transparent" />
+                  <span className="absolute top-3 left-3 bg-white/95 text-indigo-700 text-[10px] font-extrabold px-2 py-0.5 rounded-full">
+                    {card.kind}
+                  </span>
+                  <p className="absolute bottom-3 left-3 right-3 text-white text-sm font-extrabold leading-snug">
+                    {card.title}
+                  </p>
+                </div>
+                <div className="p-4 flex items-center justify-between gap-2">
+                  <p className="text-xs text-slate-500 font-medium">{card.caption}</p>
+                  <Link href="/login" className="text-[11px] font-extrabold text-indigo-600 hover:text-indigo-700 whitespace-nowrap">
+                    적용 →
+                  </Link>
+                </div>
+              </div>
+            ))}
           </div>
         </div>
       </section>
 
       {/* 요금제 3단 */}
-      <section id="pricing" className="py-20">
+      <section id="pricing" className="py-20 border-t border-slate-200 bg-white">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="text-center mb-12">
             <h2 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-slate-900 mb-3">
