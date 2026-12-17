@@ -6,7 +6,8 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "voices:regenerate": "npx --yes tsx scripts/regenerate-voices.ts"
   },
   "dependencies": {
     "@google/genai": "^3.9.0",

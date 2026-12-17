@@ -51,34 +51,34 @@ const INDUSTRIES: { id: IndustryId; label: string }[] = [
 
 const TEMPLATES: Record<IndustryId, { kind: '카드뉴스' | '숏폼' | '블로그'; title: string; caption: string; img: string }[]> = {
   cafe: [
-    { kind: '카드뉴스', title: '오픈 3주 만에 웨이팅이 생긴 이유', caption: '성수동 로컬 카페 5장 캐러셀', img: CAFE_IMG },
-    { kind: '숏폼', title: '시그니처 라떼는 이렇게 나옵니다', caption: '9:16 릴스 · 성우 서연', img: FOOD_IMG },
-    { kind: '블로그', title: '단골이 늘면 매출이 바뀌는 메뉴판 카피', caption: 'SEO 가이드 1,720자', img: CAFE_IMG },
-    { kind: '카드뉴스', title: '주말 브런치 라인업 한 장 요약', caption: '인스타 피드용 1080×1350', img: FOOD_IMG },
+    { kind: '카드뉴스', title: '오픈 3주 만에 웨이팅이 생긴 이유', caption: '성수동 로컬 카페 5장 캐러셀', img: 'https://images.unsplash.com/photo-1554118811-1e0d58224f24?auto=format&fit=crop&w=800&q=80' },
+    { kind: '숏폼', title: '시그니처 라떼는 이렇게 나옵니다', caption: '9:16 릴스 · 성우 서연', img: 'https://images.unsplash.com/photo-1495474472287-4d71bcdd2085?auto=format&fit=crop&w=800&q=80' },
+    { kind: '블로그', title: '단골이 늘면 매출이 바뀌는 메뉴판 카피', caption: 'SEO 가이드 1,720자', img: 'https://images.unsplash.com/photo-1504674900247-0877df9cc836?auto=format&fit=crop&w=800&q=80' },
+    { kind: '카드뉴스', title: '주말 브런치 라인업 한 장 요약', caption: '인스타 피드용 1080×1350', img: 'https://images.unsplash.com/photo-1501339847302-ac426a4a7cbb?auto=format&fit=crop&w=800&q=80' },
   ],
   clinic: [
-    { kind: '카드뉴스', title: '첫 방문 전 꼭 알아야 할 3가지', caption: '피부과 상담 전환 캐러셀', img: CLINIC_IMG },
-    { kind: '숏폼', title: '시술 전후, 이렇게 달라집니다', caption: '쇼츠 35초 · 성우 수아', img: CLINIC_IMG },
-    { kind: '블로그', title: '건강보험 적용, 어디까지 가능한가', caption: '검색 유입형 칼럼', img: CLINIC_IMG },
-    { kind: '카드뉴스', title: '예약 전 체크리스트 PDF', caption: 'CTA 엔딩 슬라이드 포함', img: CLINIC_IMG },
+    { kind: '카드뉴스', title: '첫 방문 전 꼭 알아야 할 3가지', caption: '피부과 상담 전환 캐러셀', img: 'https://images.unsplash.com/photo-1629909613654-28e377c37b09?auto=format&fit=crop&w=800&q=80' },
+    { kind: '숏폼', title: '시술 전후, 이렇게 달라집니다', caption: '쇼츠 35초 · 성우 수아', img: 'https://images.unsplash.com/photo-1576091160399-112ba8d25d1d?auto=format&fit=crop&w=800&q=80' },
+    { kind: '블로그', title: '건강보험 적용, 어디까지 가능한가', caption: '검색 유입형 칼럼', img: 'https://images.unsplash.com/photo-1519494026892-80bbd2d6fd0d?auto=format&fit=crop&w=800&q=80' },
+    { kind: '카드뉴스', title: '예약 전 체크리스트 PDF', caption: 'CTA 엔딩 슬라이드 포함', img: 'https://images.unsplash.com/photo-1579684385127-1ef15d508118?auto=format&fit=crop&w=800&q=80' },
   ],
   legal: [
-    { kind: '카드뉴스', title: '전세 계약 전 꼭 확인할 특약', caption: '법률 콘텐츠 5장', img: LEGAL_IMG },
-    { kind: '숏폼', title: '모르면 보증금 날립니다', caption: '틱톡·릴스 동시 출력', img: CONTRACT_IMG },
-    { kind: '블로그', title: '보증금 지키는 필수 특약 4가지 총정리', caption: 'SEO 점수 98점 원고', img: LEGAL_IMG },
-    { kind: '카드뉴스', title: '무료 체크리스트 PDF 받기', caption: '전환 CTA 엔딩 카드', img: LEGAL_IMG },
+    { kind: '카드뉴스', title: '전세 계약 전 꼭 확인할 특약', caption: '법률 콘텐츠 5장', img: 'https://images.unsplash.com/photo-1589829545856-d10d557cf95f?auto=format&fit=crop&w=800&q=80' },
+    { kind: '숏폼', title: '모르면 보증금 날립니다', caption: '틱톡·릴스 동시 출력', img: 'https://images.unsplash.com/photo-1450101499163-c8848c66ca85?auto=format&fit=crop&w=800&q=80' },
+    { kind: '블로그', title: '보증금 지키는 필수 특약 4가지 총정리', caption: 'SEO 점수 98점 원고', img: 'https://images.unsplash.com/photo-1554224155-6726b3ff858f?auto=format&fit=crop&w=800&q=80' },
+    { kind: '카드뉴스', title: '무료 체크리스트 PDF 받기', caption: '전환 CTA 엔딩 카드', img: 'https://images.unsplash.com/photo-1497366216548-37526070297c?auto=format&fit=crop&w=800&q=80' },
   ],
   estate: [
-    { kind: '카드뉴스', title: '첫 집 마련 전 놓치기 쉬운 비용', caption: '부동산 에디토리얼 4장', img: CONTRACT_IMG },
-    { kind: '숏폼', title: '이사·도배비부터 매월 관리비까지', caption: '9:16 라이프스타일 컷', img: BOX_IMG },
-    { kind: '블로그', title: '매매가만 보면 낭패 보는 이유', caption: '네이버 상위 노출형', img: INTERIOR_IMG },
-    { kind: '카드뉴스', title: '인테리어 견적, 이렇게 비교하세요', caption: '현장 사진 매거진 톤', img: INTERIOR_IMG },
+    { kind: '카드뉴스', title: '첫 집 마련 전 놓치기 쉬운 비용', caption: '부동산 에디토리얼 4장', img: 'https://images.unsplash.com/photo-1600585154340-be6161a56a0c?auto=format&fit=crop&w=800&q=80' },
+    { kind: '숏폼', title: '이사·도배비부터 매월 관리비까지', caption: '9:16 라이프스타일 컷', img: 'https://images.unsplash.com/photo-1600607687939-ce8a6c25118c?auto=format&fit=crop&w=800&q=80' },
+    { kind: '블로그', title: '매매가만 보면 낭패 보는 이유', caption: '네이버 상위 노출형', img: 'https://images.unsplash.com/photo-1560518883-ce09059eeffa?auto=format&fit=crop&w=800&q=80' },
+    { kind: '카드뉴스', title: '인테리어 견적, 이렇게 비교하세요', caption: '현장 사진 매거진 톤', img: 'https://images.unsplash.com/photo-1618221195710-dd6b41faaea6?auto=format&fit=crop&w=800&q=80' },
   ],
   shop: [
-    { kind: '카드뉴스', title: '이번 주 신상, 왜 품절됐을까', caption: '쇼핑몰 캐러셀 5장', img: SHOP_IMG },
-    { kind: '숏폼', title: '언박싱 3초 훅 + 구매 CTA', caption: '릴스 자동 업로드', img: SHOP_IMG },
-    { kind: '블로그', title: '재구매를 만드는 상세페이지 카피', caption: 'SEO · 전환 동시 설계', img: SHOP_IMG },
-    { kind: '카드뉴스', title: '후기 기반 신뢰 슬라이드', caption: '리뷰 하이라이트 카드', img: SHOP_IMG },
+    { kind: '카드뉴스', title: '이번 주 신상, 왜 품절됐을까', caption: '쇼핑몰 캐러셀 5장', img: 'https://images.unsplash.com/photo-1441986300917-64674bd600d8?auto=format&fit=crop&w=800&q=80' },
+    { kind: '숏폼', title: '언박싱 3초 훅 + 구매 CTA', caption: '릴스 자동 업로드', img: 'https://images.unsplash.com/photo-1607082348824-0a96f2a4b9da?auto=format&fit=crop&w=800&q=80' },
+    { kind: '블로그', title: '재구매를 만드는 상세페이지 카피', caption: 'SEO · 전환 동시 설계', img: 'https://images.unsplash.com/photo-1556742049-0cfed4f6a45d?auto=format&fit=crop&w=800&q=80' },
+    { kind: '카드뉴스', title: '후기 기반 신뢰 슬라이드', caption: '리뷰 하이라이트 카드', img: 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=800&q=80' },
   ],
 };
 
@@ -103,6 +103,23 @@ function SafePhoto({
         />
       )}
     </div>
+  );
+}
+
+function TemplateCover({ src, alt }: { src: string; alt: string }) {
+  const [ok, setOk] = useState(true);
+  return (
+    <>
+      {ok && (
+        <img
+          src={src}
+          alt={alt}
+          className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
+          onError={() => setOk(false)}
+        />
+      )}
+      <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-slate-950/80 via-slate-950/20 to-transparent" />
+    </>
   );
 }
 
@@ -598,14 +615,13 @@ export default function LandingPage() {
           </div>
           <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-5">
             {TEMPLATES[industry].map((card) => (
-              <div key={card.title} className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden group">
-                <div className="relative h-44">
-                  <SafePhoto src={card.img} alt={card.title} className="absolute inset-0" />
-                  <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/10 to-transparent" />
-                  <span className="absolute top-3 left-3 bg-white/95 text-indigo-700 text-[10px] font-extrabold px-2 py-0.5 rounded-full">
+              <div key={`${industry}-${card.title}`} className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden group">
+                <div className="relative h-44 overflow-hidden bg-gradient-to-br from-indigo-600 via-indigo-700 to-violet-600">
+                  <TemplateCover src={card.img} alt={card.title} />
+                  <span className="absolute top-3 left-3 z-10 bg-white/95 backdrop-blur-sm shadow-sm text-indigo-700 text-[10px] font-extrabold px-2 py-0.5 rounded-full">
                     {card.kind}
                   </span>
-                  <p className="absolute bottom-3 left-3 right-3 text-white text-sm font-extrabold leading-snug">
+                  <p className="absolute bottom-3 left-3 right-3 z-10 text-white text-sm font-extrabold leading-snug">
                     {card.title}
                   </p>
                 </div>
