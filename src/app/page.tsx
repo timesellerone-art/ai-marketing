@@ -123,6 +123,38 @@ function TemplateCover({ src, alt }: { src: string; alt: string }) {
   );
 }
 
+const CARD_NEWS_COVER_IMG =
+  'https://images.unsplash.com/photo-1560518883-ce09059eeffa?auto=format&fit=crop&w=800&q=80';
+
+function CardNewsCover() {
+  const [ok, setOk] = useState(true);
+  return (
+    <div className="aspect-[4/5] rounded-2xl overflow-hidden border border-slate-200 shadow-sm relative bg-gradient-to-br from-indigo-600 via-indigo-700 to-violet-600">
+      {ok && (
+        <img
+          src={CARD_NEWS_COVER_IMG}
+          alt="전세 계약 표지"
+          className="absolute inset-0 w-full h-full object-cover"
+          onError={() => setOk(false)}
+        />
+      )}
+      <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-slate-950/90 via-slate-950/35 to-transparent" />
+      <span className="absolute top-3 left-3 z-10 bg-white/95 backdrop-blur-sm shadow-sm text-slate-800 text-[10px] font-extrabold px-2 py-0.5 rounded-full">
+        01 / 04 · SWIPE →
+      </span>
+      <div className="absolute bottom-4 left-3 right-3 z-10">
+        <span className="inline-block bg-yellow-400 text-slate-900 text-[10px] font-extrabold px-2 py-0.5 rounded-full mb-2">COVER</span>
+        <p className="text-white text-[15px] sm:text-base font-extrabold leading-snug">
+          전세 계약 전, 이것만은 꼭 확인하세요
+        </p>
+        <p className="text-white/85 text-[11px] font-semibold mt-1.5 leading-snug">
+          보증금 지키는 핵심 특약 총정리
+        </p>
+      </div>
+    </div>
+  );
+}
+
 function Waveform() {
   return (
     <div className="flex items-end gap-[3px] h-8">
@@ -444,34 +476,33 @@ export default function LandingPage() {
           )}
 
           {previewTab === 'card' && (
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
               {/* 1장 표지 */}
-              <div className="aspect-[4/5] rounded-2xl overflow-hidden border border-slate-200 shadow-sm relative">
-                <SafePhoto src={CONTRACT_IMG} alt="전세 계약 표지" className="absolute inset-0" />
-                <div className="absolute inset-0 bg-gradient-to-t from-indigo-950/80 via-indigo-900/25 to-black/10" />
-                <span className="absolute top-4 left-4 text-[10px] font-extrabold tracking-[0.2em] text-white/80">01 / 05 SWIPE →</span>
-                <div className="absolute bottom-5 left-4 right-4">
-                  <span className="inline-block bg-yellow-400 text-slate-900 text-[10px] font-extrabold px-2 py-0.5 rounded-full mb-2">COVER</span>
-                  <p className="text-white text-lg sm:text-xl font-extrabold leading-snug">
-                    전세 계약 전,
-                    <br />
-                    이것만은 꼭
-                    <br />
-                    확인하세요
-                  </p>
-                </div>
-              </div>
+              <CardNewsCover />
 
               {/* 2장 포인트 1 */}
               <div className="aspect-[4/5] rounded-2xl overflow-hidden border border-slate-200 shadow-sm bg-[#FAF7F2] p-4 sm:p-5 flex flex-col">
                 <span className="self-start bg-indigo-600 text-white text-[10px] font-extrabold px-2 py-1 rounded-full">CHECK 01</span>
-                <h4 className="text-base sm:text-lg font-extrabold text-slate-900 leading-snug mt-4">
+                <h4 className="text-[15px] sm:text-base font-extrabold text-slate-900 leading-snug mt-3">
                   등기부등본 을구,
                   <br />
                   근저당권 설정액 계산법
                 </h4>
-                <p className="text-[11px] text-slate-500 mt-2 leading-relaxed">선순위 채권이 보증금보다 크면 반환 순위가 밀립니다.</p>
-                <div className="mt-auto bg-white border border-slate-200 rounded-xl p-3 space-y-1.5">
+                <p className="text-[11px] text-slate-500 mt-1.5 leading-relaxed">선순위 채권이 보증금보다 크면 반환 순위가 밀립니다.</p>
+                <div className="flex-1 flex flex-col justify-center py-3">
+                  <div className="flex justify-between text-[10px] font-extrabold mb-1.5">
+                    <span className="text-rose-600">근저당 75%</span>
+                    <span className="text-indigo-600">여유 담보 25%</span>
+                  </div>
+                  <div className="h-3 rounded-full overflow-hidden flex bg-slate-200">
+                    <div className="w-[75%] bg-rose-500" />
+                    <div className="w-[25%] bg-indigo-500" />
+                  </div>
+                  <p className="mt-2 text-[10px] font-bold text-slate-600 bg-white/80 border border-slate-200 rounded-lg px-2.5 py-1.5">
+                    안전 기준: 시세의 70% 이하
+                  </p>
+                </div>
+                <div className="bg-white border border-slate-200 rounded-xl p-3 space-y-1.5">
                   <div className="flex justify-between text-[11px] font-bold">
                     <span className="text-slate-500">보증금</span>
                     <span className="text-slate-900 tabular-nums">2.4억</span>
@@ -491,31 +522,42 @@ export default function LandingPage() {
               {/* 3장 포인트 2 */}
               <div className="aspect-[4/5] rounded-2xl overflow-hidden border-2 border-indigo-600 shadow-sm bg-indigo-600 p-4 sm:p-5 flex flex-col text-white">
                 <span className="self-start bg-white text-indigo-700 text-[10px] font-extrabold px-2 py-1 rounded-full">CHECK 02</span>
-                <h4 className="text-base sm:text-lg font-extrabold leading-snug mt-4">
+                <h4 className="text-[15px] sm:text-base font-extrabold leading-snug mt-3">
                   보증보험 반려 시
                   <br />
                   계약 무효 특약 문구
                 </h4>
-                <blockquote className="mt-auto bg-indigo-500/40 border border-white/20 rounded-xl p-3">
-                  <p className="text-[11px] leading-relaxed font-medium">
-                    “임차인의 보증보험 가입이 반려될 경우 본 계약은 무효로 하며, 계약금은 즉시 원금 반환한다.”
+                <blockquote className="mt-3 flex-1 flex flex-col justify-center bg-white/15 backdrop-blur border border-white/20 rounded-xl p-4">
+                  <p className="text-[12px] sm:text-[13px] leading-relaxed font-semibold">
+                    “전세보증보험 가입 반려 시 본 계약은 무효로 하며, 임대인은 계약금을 전액 반환한다.”
                   </p>
-                  <p className="text-[10px] text-indigo-100 mt-2 font-bold">— 실제 특약 인용 예시</p>
+                  <p className="text-[10px] text-indigo-100 mt-3 font-bold">— 실제 특약 인용 예시</p>
                 </blockquote>
               </div>
 
               {/* 4장 CTA */}
-              <div className="aspect-[4/5] rounded-2xl overflow-hidden border border-slate-200 shadow-sm bg-white p-4 sm:p-5 flex flex-col items-center text-center">
-                <span className="text-[10px] font-extrabold text-indigo-600 tracking-widest uppercase">AI Marketing Team</span>
-                <div className="h-12 w-12 rounded-2xl bg-indigo-600 text-white font-extrabold flex items-center justify-center mt-5 mb-4 text-lg">A</div>
-                <h4 className="text-lg font-extrabold text-slate-900 leading-snug">
+              <div className="aspect-[4/5] rounded-2xl overflow-hidden border border-slate-200 shadow-sm bg-white p-4 sm:p-5 flex flex-col">
+                <span className="self-center text-[10px] font-extrabold text-indigo-600 tracking-widest uppercase">AI Marketing Team</span>
+                <div className="h-10 w-10 rounded-2xl bg-indigo-600 text-white font-extrabold flex items-center justify-center mt-3 mb-3 text-base mx-auto">A</div>
+                <h4 className="text-center text-[15px] sm:text-base font-extrabold text-slate-900 leading-snug">
                   무료 체크리스트 PDF
-                  <br />
-                  지금 받기
                 </h4>
-                <p className="text-[11px] text-slate-500 mt-2 leading-relaxed">특약 4줄 · 을구 계산표 · 상담 CTA까지 한 세트</p>
-                <span className="mt-auto w-full bg-indigo-600 text-white text-xs font-extrabold py-2.5 rounded-xl">
-                  다운로드 →
+                <ul className="mt-3 flex-1 space-y-2 text-[11px] font-bold text-slate-700">
+                  <li className="flex items-start gap-2">
+                    <span className="mt-0.5 h-4 w-4 shrink-0 rounded-md bg-indigo-600 text-white text-[9px] font-extrabold flex items-center justify-center">✓</span>
+                    등기부등본 확인법
+                  </li>
+                  <li className="flex items-start gap-2">
+                    <span className="mt-0.5 h-4 w-4 shrink-0 rounded-md bg-indigo-600 text-white text-[9px] font-extrabold flex items-center justify-center">✓</span>
+                    필수 특약 4종
+                  </li>
+                  <li className="flex items-start gap-2">
+                    <span className="mt-0.5 h-4 w-4 shrink-0 rounded-md bg-indigo-600 text-white text-[9px] font-extrabold flex items-center justify-center">✓</span>
+                    잔금일 체크
+                  </li>
+                </ul>
+                <span className="mt-auto w-full bg-indigo-600 text-white text-xs font-extrabold py-2.5 rounded-xl text-center">
+                  프로필 링크에서 받기 →
                 </span>
               </div>
             </div>
