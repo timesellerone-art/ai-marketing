@@ -6,7 +6,7 @@ import {
   readCachedPreviewMp3,
   staticVoiceUrl,
 } from '../../../../lib/media/ttsPreviewCache';
-import { DEFAULT_VOICE_PERSONA, VOICE_PREVIEW_TEXT, type VoicePersonaId } from '../../../../lib/media/ttsVoices';
+import { DEFAULT_VOICE_PERSONA, previewTextForPersona, type VoicePersonaId } from '../../../../lib/media/ttsVoices';
 import { toTtsSpeechText } from '../../../../lib/media/ttsPronunciation';
 
 export async function GET(req: NextRequest) {
@@ -39,7 +39,7 @@ export async function GET(req: NextRequest) {
 
     const result = await getOrCreatePreviewMp3(personaId, async () => {
       const { buffer } = await synthesizeOpenAiSpeech(
-        toTtsSpeechText(VOICE_PREVIEW_TEXT),
+        toTtsSpeechText(previewTextForPersona(personaId)),
         personaId
       );
       return buffer;

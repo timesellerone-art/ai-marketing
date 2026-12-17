@@ -10,6 +10,9 @@ export type VoicePersonaId =
 
 export const DEFAULT_VOICE_PERSONA: VoicePersonaId = 'female_30s_pro';
 
+/** 캐릭터 분리가 반영된 미리듣기 캐시 버전 — 구 파일과 섞이지 않게 함 */
+export const VOICE_PREVIEW_CACHE_VERSION = 'v2';
+
 export const VOICE_PREVIEW_TEXT = '안녕하세요, 고객님의 비즈니스를 돋보이게 만드는 AI 성우입니다.';
 
 /** tts-1 호환 보이스: alloy, echo, fable, onyx, nova, shimmer */
@@ -19,76 +22,106 @@ export const VOICE_PERSONAS: {
   desc: string;
   voice: string;
   tts1Voice: string;
+  speed: number;
   instructions: string;
+  previewText: string;
 }[] = [
   {
     id: 'female_20s_bright',
-    label: '👩 20대 여성 · 밝고 경쾌한 톤',
+    label: '👩 서연 · 20대 밝은 톤',
     desc: '카페·맛집·뷰티 추천',
-    voice: 'shimmer',
-    tts1Voice: 'shimmer',
-    instructions: '밝고 활기찬 20대 한국 여성 쇼호스트 톤',
+    voice: 'nova',
+    tts1Voice: 'nova',
+    speed: 1.16,
+    instructions:
+      '에너지 넘치고 통통 튀는 20대 초반 쇼호스트/유튜버 톤. 높은 음역대, 환하게 웃는 표정이 들릴 만큼 경쾌하고 빠른 텐션으로 말하세요.',
+    previewText: '안녕하세요! 오늘 진짜 꿀팁만 쏙쏙 뽑아서 빠르게 알려드릴게요!',
   },
   {
     id: 'female_20s_trendy',
-    label: '👩‍🎤 20대 여성 · 통통 튀는 트렌디 톤',
+    label: '👩‍🎤 지민 · 20대 트렌디',
     desc: '핫플·이벤트·쇼츠 훅 추천',
-    voice: 'coral',
+    voice: 'shimmer',
     tts1Voice: 'shimmer',
-    instructions: '경쾌하고 트렌디한 20대 한국 여성 크리에이터 톤',
+    speed: 1.12,
+    instructions:
+      '세련되고 쿨한 MZ 인플루언서 톤. 가볍고 리듬감 있으며 톡톡 쏘는 트렌디한 억양으로 말하세요.',
+    previewText: '이거 진짜 요즘 핫한 포인트만 짧게 짚어볼게요. 스킵하면 아쉽거든요?',
   },
   {
     id: 'female_30s_pro',
-    label: '👩‍💼 30대 여성 · 차분한 아나운서 톤',
+    label: '👩‍💼 하은 · 30대 아나운서',
     desc: '부동산·병원·학원 추천',
-    voice: 'nova',
+    voice: 'coral',
     tts1Voice: 'nova',
-    instructions: '차분하고 신뢰감 있는 30대 한국 여성 아나운서 톤',
+    speed: 1.02,
+    instructions:
+      '뉴스 앵커처럼 또박또박하고 군더더기 없는 30대 프로 아나운서 톤. 정확하고 깔끔한 딕션, 안정적이고 지적인 호흡으로 말하세요.',
+    previewText: '핵심만 정확하게 전달드리겠습니다. 오늘 확인하실 포인트는 세 가지입니다.',
   },
   {
     id: 'female_40s_warm',
-    label: '👩‍🏫 40대 여성 · 따뜻하고 설득력 있는 톤',
+    label: '👩‍🏫 수진 · 40대 따뜻한 상담',
     desc: '교육·건강·상담 추천',
     voice: 'sage',
     tts1Voice: 'nova',
-    instructions: '따뜻하고 설득력 있는 40대 한국 여성 전문가 톤',
+    speed: 0.9,
+    instructions:
+      '마음을 편안하게 어루만지는 40대 심리상담가/라디오 DJ 톤. 낮고 부드러운 음색으로 천천히, 다정하고 포근하게 말하세요.',
+    previewText: '괜찮아요, 천천히 가셔도 됩니다. 지금 이 한 가지만 마음에 담아 두세요.',
   },
   {
     id: 'male_20s_clean',
-    label: '👨 20대 남성 · 깔끔하고 담백한 톤',
+    label: '👨 도윤 · 20대 깔끔한 청년',
     desc: 'IT·정보·리뷰 추천',
-    voice: 'echo',
+    voice: 'verse',
     tts1Voice: 'echo',
-    instructions: '군더더기 없이 깔끔하고 담백한 20대 한국 남성 내레이터 톤',
+    speed: 1.12,
+    instructions:
+      '맑고 산뜻한 20대 남성 테크 리뷰어 톤. 경쾌하고 밝은 에너지, 군더더기 없이 시원시원한 속도로 말하세요.',
+    previewText: '자, 스펙은 이쪽입니다. 복잡한 건 건너뛰고 바로 결론부터 갈게요.',
   },
   {
     id: 'male_20s_friendly',
-    label: '🧑 20대 남성 · 부드럽고 친근한 톤',
+    label: '🧑 민재 · 20대 친근한 친구',
     desc: '생활 꿀팁·로컬 매장 추천',
-    voice: 'ash',
-    tts1Voice: 'echo',
-    instructions: '부드럽고 친근하게 설명하는 20대 한국 남성 톤',
+    voice: 'fable',
+    tts1Voice: 'fable',
+    speed: 1.08,
+    instructions:
+      '친한 형/오빠처럼 장난기 있고 호감 가는 20대 수다 톤. 감탄사를 살려 생동감 있고 편하게 말하세요.',
+    previewText: '야, 이거 진짜 대박인데? 친구한테 바로 공유하고 싶은 이야기예요.',
   },
   {
     id: 'male_30s_expert',
-    label: '👨‍💼 30대 남성 · 중저음 전문가 톤',
+    label: '👨‍💼 지훈 · 30대 신뢰감 전문가',
     desc: '변호사·세무·컨설팅 추천',
-    voice: 'onyx',
-    tts1Voice: 'onyx',
-    instructions: '중저음의 진중하고 무게감 있는 30대 한국 남성 전문가 톤',
+    voice: 'echo',
+    tts1Voice: 'echo',
+    speed: 0.96,
+    instructions:
+      '명쾌하고 설득력 있는 30대 전략 컨설턴트/변호사 톤. 단호하고 힘 있는 발성, 핵심 단어에 확실한 강세를 주어 말하세요.',
+    previewText: '판단 기준은 명확합니다. 리스크를 먼저 걷어내고, 그다음 실행하면 됩니다.',
   },
   {
     id: 'male_40s_deep',
-    label: '🧔 40대 남성 · 중후하고 묵직한 톤',
+    label: '🧔 현우 · 40대 중후한 저음',
     desc: '인테리어·금융·프리미엄 추천',
-    voice: 'ballad',
+    voice: 'onyx',
     tts1Voice: 'onyx',
-    instructions: '중후하고 깊이 있는 40대 한국 남성 다큐 내레이터 톤',
+    speed: 0.86,
+    instructions:
+      '가슴이 울리는 아주 깊고 묵직한 초저음의 40대 후반 다큐멘터리 성우 톤. 여유 있고 느긋한 호흡, 중후한 카리스마와 낮은 공명으로 말하세요.',
+    previewText: '본질을 꿰뚫는 단 하나의 기준. 지금부터 차분히 짚어드립니다.',
   },
 ];
 
 export function resolveVoicePersona(id?: string | null) {
   return VOICE_PERSONAS.find((p) => p.id === id) || VOICE_PERSONAS.find((p) => p.id === DEFAULT_VOICE_PERSONA)!;
+}
+
+export function previewTextForPersona(id?: string | null): string {
+  return resolveVoicePersona(id).previewText || VOICE_PREVIEW_TEXT;
 }
 
 export function supportsTtsInstructions(model: string): boolean {
@@ -101,5 +134,5 @@ export function voiceForModel(persona: ReturnType<typeof resolveVoicePersona>, m
 
 /** 정적 미리듣기 경로 (추가 비용 0원) */
 export function voicePreviewStaticUrl(personaId: VoicePersonaId): string {
-  return `/voices/${personaId}.mp3`;
+  return `/voices/${VOICE_PREVIEW_CACHE_VERSION}/${personaId}.mp3`;
 }

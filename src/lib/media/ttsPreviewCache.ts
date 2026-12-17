@@ -1,30 +1,34 @@
 import fs from 'fs';
 import path from 'path';
 import type { VoicePersonaId } from './ttsVoices';
-import { VOICE_PERSONAS } from './ttsVoices';
+import { VOICE_PERSONAS, VOICE_PREVIEW_CACHE_VERSION } from './ttsVoices';
 
 const memoryCache = new Map<string, Buffer>();
 const inflight = new Map<string, Promise<Buffer>>();
+
+function cacheKey(personaId: VoicePersonaId): string {
+  return `${VOICE_PREVIEW_CACHE_VERSION}:${personaId}`;
+}
 
 export function isValidVoicePersonaId(id: string): id is VoicePersonaId {
   return VOICE_PERSONAS.some((p) => p.id === id);
 }
 
 export function publicVoicePath(personaId: VoicePersonaId): string {
-  return path.join(process.cwd(), 'public', 'voices', `${personaId}.mp3`);
+  return path.join(process.cwd(), 'public', 'voices', VOICE_PREVIEW_CACHE_VERSION, `${personaId}.mp3`);
 }
 
 export function tmpVoicePath(personaId: VoicePersonaId): string {
-  return path.join('/tmp', 'ai-marketing-voices', `${personaId}.mp3`);
+  return path.join('/tmp', 'ai-marketing-voices', VOICE_PREVIEW_CACHE_VERSION, `${personaId}.mp3`);
 }
 
 export function staticVoiceUrl(personaId: VoicePersonaId): string {
-  return `/voices/${personaId}.mp3`;
+  return `/voices/${VOICE_PREVIEW_CACHE_VERSION}/${personaId}.mp3`;
 }
 
 /** 정적 파일 → tmp → 메모리 순으로 조회 (비용 0) */
 export function readCachedPreviewMp3(personaId: VoicePersonaId): Buffer | null {
-  const mem = memoryCache.get(personaId);
+  const mem = memoryCache.get(cacheKey(personaId));
   if (mem?.length) return mem;
 
   for (const filePath of [publicVoicePath(personaId), tmpVoicePath(personaId)]) {
@@ -32,7 +36,7 @@ export function readCachedPreviewMp3(personaId: VoicePersonaId): Buffer | null {
       if (fs.existsSync(/*turbopackIgnore: true*/ filePath)) {
         const buf = fs.readFileSync(/*turbopackIgnore: true*/ filePath);
         if (buf.length > 0) {
-          memoryCache.set(personaId, buf);
+          memoryCache.set(cacheKey(personaId), buf);
           return buf;
         }
       }
@@ -46,7 +50,7 @@ export function readCachedPreviewMp3(personaId: VoicePersonaId): Buffer | null {
 export function writeCachedPreviewMp3(personaId: VoicePersonaId, buffer: Buffer): {
   savedTo: 'public' | 'tmp' | 'memory';
 } {
-  memoryCache.set(personaId, buffer);
+  memoryCache.set(cacheKey(personaId), buffer);
 
   try {
     const publicPath = publicVoicePath(personaId);
@@ -79,7 +83,8 @@ export async function getOrCreatePreviewMp3(
     return { buffer: cached, fromCache: true };
   }
 
-  const existing = inflight.get(personaId);
+  const key = cacheKey(personaId);
+  const existing = inflight.get(key);
   if (existing) {
     const buffer = await existing;
     return { buffer, fromCache: true };
@@ -91,7 +96,7 @@ export async function getOrCreatePreviewMp3(
     return buffer;
   })();
 
-  inflight.set(personaId, job);
+  inflight.set(key, job);
   try {
     const buffer = await job;
     const again = readCachedPreviewMp3(personaId);
@@ -101,6 +106,6 @@ export async function getOrCreatePreviewMp3(
       savedTo: again ? 'cache' : 'memory',
     };
   } finally {
-    inflight.delete(personaId);
+    inflight.delete(key);
   }
 }

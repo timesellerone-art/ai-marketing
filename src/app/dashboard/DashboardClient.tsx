@@ -242,7 +242,7 @@ export default function DashboardClient({ workspace, initialPosts }: DashboardCl
       const staticUrl = voicePreviewStaticUrl(personaId);
       const head = await fetch(staticUrl, { method: 'HEAD', cache: 'force-cache' }).catch(() => null);
       if (head?.ok) {
-        await playPreviewUrl(`${staticUrl}?v=1`);
+        await playPreviewUrl(`${staticUrl}?v=2`);
         return;
       }
 

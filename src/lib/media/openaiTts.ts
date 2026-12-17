@@ -15,17 +15,20 @@ export async function synthesizeOpenAiSpeech(
   }
 
   const persona = resolveVoicePersona(voicePersona);
-  const preferredModel = process.env.OPENAI_TTS_MODEL || 'gpt-4o-mini-tts';
-  const models = Array.from(new Set([preferredModel, 'gpt-4o-mini-tts', 'tts-1'].filter(Boolean)));
+  const preferredModel = (process.env.OPENAI_TTS_MODEL || 'gpt-4o-mini-tts').trim();
+  // gpt-4o-mini-tts 우선. 실패·미지원 시에만 tts-1. speed는 두 모델 모두 유지.
+  const models = Array.from(new Set([preferredModel === 'tts-1' ? 'gpt-4o-mini-tts' : preferredModel, 'tts-1']));
+
   let lastError = 'Unknown TTS error';
 
   for (const model of models) {
     const voice = voiceForModel(persona, model);
-    const payload: Record<string, string> = {
+    const payload: Record<string, string | number> = {
       model,
       voice,
       input: text,
       response_format: 'mp3',
+      speed: persona.speed,
     };
     if (supportsTtsInstructions(model)) {
       payload.instructions = persona.instructions;
@@ -46,7 +49,7 @@ export async function synthesizeOpenAiSpeech(
     }
 
     lastError = await response.text();
-    console.warn(`[TTS] model=${model} voice=${voice} failed:`, lastError);
+    console.warn(`[TTS] model=${model} voice=${voice} speed=${persona.speed} failed:`, lastError);
   }
 
   throw new Error(`OpenAI Speech API returned error: ${lastError}`);

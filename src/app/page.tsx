@@ -30,13 +30,13 @@ const BOX_IMG = 'https://images.unsplash.com/photo-1600518464441-9154a4dea21b?au
 
 const VOICE_CHIPS = [
   { name: '서연', desc: '20대 밝은 톤' },
-  { name: '지훈', desc: '30대 신뢰감' },
-  { name: '현우', desc: '40대 중후반' },
-  { name: '민지', desc: '20대 트렌디' },
-  { name: '하준', desc: '20대 담백' },
-  { name: '수아', desc: '30대 아나운서' },
-  { name: '도윤', desc: '30대 전문가' },
-  { name: '예린', desc: '40대 따뜻한 톤' },
+  { name: '지민', desc: '20대 트렌디' },
+  { name: '하은', desc: '30대 아나운서' },
+  { name: '수진', desc: '40대 따뜻한 상담' },
+  { name: '도윤', desc: '20대 깔끔한 청년' },
+  { name: '민재', desc: '20대 친근한 친구' },
+  { name: '지훈', desc: '30대 신뢰감 전문가' },
+  { name: '현우', desc: '40대 중후한 저음' },
 ];
 
 type IndustryId = 'cafe' | 'clinic' | 'legal' | 'estate' | 'shop';
