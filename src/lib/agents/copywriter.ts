@@ -3,6 +3,8 @@ import { supabaseAdmin } from '../supabase/admin';
 import { CopywriterGeminiSchema } from '../marketing/types';
 import type { CopywriterOutput, MarketingPost } from '../marketing/types';
 import { clampCoverTitle } from '../media/coverHeadline';
+import { formatPhotoVisionForPrompt, type PhotoVisionAnalysis } from '../media/photoVision';
+import { COMMON_STYLE_PROMPT_RULES } from './styleGuards';
 
 /**
  * 카피라이터 에이전트 2 (Copywriter)
@@ -17,8 +19,9 @@ export async function runCopywriter(params: {
   toneType: '사례경고형' | '체크리스트형' | 'Q&A형' | '실제후기형';
   criticFeedback?: string;
   previousDraft?: Partial<MarketingPost>;
+  photoAnalysis?: PhotoVisionAnalysis | null;
 }): Promise<CopywriterOutput> {
-  const { workspaceId, topic, toneType, criticFeedback, previousDraft } = params;
+  const { workspaceId, topic, toneType, criticFeedback, previousDraft, photoAnalysis } = params;
 
   // 1. 브랜드 가이드라인 및 타겟 정보 조회
   const { data: workspace, error: workspaceError } = await supabaseAdmin
@@ -98,8 +101,9 @@ export async function runCopywriter(params: {
    - 절대 사용하지 말아야 할 부자연스러운 문구: "~하는 시대가 열렸습니다", "~를 권장해 드립니다", "~의 비밀을 누설해 드립니다", "~첫걸음으로", "革新(혁신)", "압도적", "완벽한 솔루션", "마법 같은", "혁신적인", "획기적인", "비약적인" 등.
    - 이러한 수식어 대신 사실(Fact)과 정량적인 유용함 위주로 담담하고 세련되게 이야기해 주십시오.
 
-5. **자연스러운 30대 친근한 블로거/정보 에디터의 문체**:
-   - 말투는 마치 실제 경험을 토대로 친절하게 조언해 주는 30대 베테랑 생활 정보 에디터나 전문 블로거처럼 차분하고 따뜻한 구어체(\`~해요\`, \`~거든요\`, \`~하는 편이 좋습니다\`, \`~하더라고요\`)를 사용해 "사람 냄새"가 풀풀 나도록 작성해 주십시오.
+5. **자연스러운 구어체·호흡 (전 채널 공통)**:
+   - 블로그, 카드뉴스, 숏폼, 스레드, 네이버 원고 모두 친구나 팔로워에게 말하듯 구어체(\`~해요\`, \`~거든요\`, \`~죠?\`)를 쓰고, 숨 쉬는 지점에 쉼표(,)를 넣으십시오.
+   - "~해줍니다", "~주었습니다", "힐링 요소", "매력 포인트", "~하셨나요?", "~좋아요." 같은 AI·문어체 표현은 쓰지 마십시오.
 
 6. **철저한 금칙어 마스킹 (100% 무조건 회피)**:
    - 사용자 설정 금칙어 목록 [${forbiddenList.join(', ')}]에 속한 그 어떤 단어나 변형된 어휘도 본문의 제목, 내용, 태그 어디에서도 **단 한 번이라도 등장하면 절대로 안 됩니다**. 비평가 에이전트 검출 전에 완전히 회피하도록 자가 검열하십시오.
@@ -116,7 +120,7 @@ export async function runCopywriter(params: {
    - 각 장면의 내레이션 대사(\`narration\`)는 실제 한국어 성우가 자연스럽고 경쾌하게 읽고 즉시 다음 카드로 넘어갈 수 있도록, 반드시 **각 장면당 공백·쉼표 포함 25~40자 이내(딱 1문장)**로 대단히 간결하게 작성해 주십시오. (전체 5장면 합산 공백 포함 약 130~200자 수준의 콤팩트한 한국어 텍스트로 구성하여 전체 숏폼 비디오 길이가 25~30초 내외로 유쾌하게 흐르도록 하십시오.)
    - **숏폼 나레이션은 친구·팔로워에게 말하듯 자연스러운 구어체**로 쓰십시오. \`narration\`, \`hook_variants\`, 통합 \`narration\` 모두 입말로 작성하고, "~하셨나요?", "~좋아요.", "~입니다.", "~하시기 바랍니다.", "~해 보세요."처럼 문어체·안내 방송 톤을 쓰지 마십시오.
    - 권장 말투: "~죠?", "~거든요", "솔직히", "진짜", "여기"처럼 실제로 말하는 호흡. 숨 쉬는 지점에는 쉼표(,)를 넣어 TTS가 끊기지 않고 자연스럽게 읽게 하십시오.
-   - 좋은 예: "솔직히, 여기 오면 라떼부터 시켜보죠?", "보증금 날린 적, 있죠? 특약만 보면 되거든요."
+   - 좋은 예: "솔직히, 여기 오면 이것부터 보게 되죠?", "놓치면 손해 보는 포인트, 있죠? 핵심만 보면 되거든요."
    - 나쁜 예: "방문해 보셨나요?", "확인해 보시면 좋아요.", "지금 바로 상담을 받아 보시기 바랍니다."
    - 각 장면에 어울리는 자막 내용(\`subtitle\`)과 visual 장면 연출(\`visual\`, 예: 손으로 계약서를 가리키는 장면, 결과 요약 모니터 등)을 기입하십시오.
    - **마지막 5번 CTA/엔딩 장면:** 상단 배지에 상호명(${workspace.name})이 이미 고정 표시되므로 \`subtitle\`에 상호명을 반복하지 마십시오. 상호 대신 **핵심 서비스 가치 문구**만 넣으십시오. (예: "안전한 계약 끝까지 책임 중개", "전세 리스크를 한눈에 정리") 5번 카드 제목(\`card_slides\` 마지막 title)도 동일하게 상호명 없이 가치 문구로 작성하십시오.
@@ -153,8 +157,10 @@ export async function runCopywriter(params: {
 
 14. **업체 정보 우선순위 고정 및 사용자 사진 결합 가이드**:
     - 만약 사용자가 촬영하여 업로드한 사진 정보가 첨부되거나 분석된 경우에도, **반드시 현재 워크스페이스에 등록된 업체 정보(브랜드명, 업종, 핵심 서비스, 타겟 고객, CTA URL)를 최우선 중심 주제이자 핵심 줄기**로 삼아 원고를 집필하십시오.
-    - 사진 분석 내용은 업체 서비스를 뒷받침하고 신뢰성을 강화하는 실제 사례, 현장 스케치, 시공 예시 등의 보조적인 이미지 맥락으로만 은은하고 자연스럽게 녹여내야 합니다.
-    - 사진에 찍힌 엉뚱한 배경 요소나 사물 때문에 업체의 본질적인 비즈니스 정체성과 서비스 가치가 흔들리거나 어긋나지 않도록 엄격하게 정체성을 중심에 잡으십시오.
+    - 사진 분석 내용은 업체 서비스를 뒷받침하고 신뢰성을 강화하는 실제 사례, 현장 스케치 등의 보조 맥락으로만 녹이십시오.
+    - 사진 facts와 pricesOrRates에 있는 내용만 본문에 쓰고, uncertain 항목은 본문·카드·숏폼에 넣지 마십시오.
+    - 사진에 없는 효능·보장·가격·조건은 업종과 무관하게 만들지 마십시오.
+${COMMON_STYLE_PROMPT_RULES}
 `;
 
   // 4. 재작성 모드 프롬프트 빌드
@@ -190,6 +196,13 @@ ${criticFeedback}
 - 마케팅 주제: ${topic}
 - 톤앤매너 형식: ${toneType}
 ${toneGuideline}
+
+### 업로드 사진 Vision 추출 결과 (업종 중립)
+아래 JSON의 facts와 pricesOrRates만 사실로 사용하십시오. uncertain은 확인 전까지 본문 반영을 보류하십시오.
+사진이 없으면 사진 속 디테일을 지어내지 마십시오.
+"""
+${formatPhotoVisionForPrompt(photoAnalysis)}
+"""
 
 ${revisionSection}
 

@@ -3,6 +3,7 @@ import { notFound } from 'next/navigation';
 import type { Metadata } from 'next';
 import { supabaseAdmin } from '../../../../lib/supabase/admin';
 import type { Workspace, MarketingPost, CardSlide } from '../../../../lib/marketing/types';
+import { resolveIndustryCta } from '../../../../lib/marketing/industryCta';
 
 interface PageProps {
   params: Promise<{
@@ -112,6 +113,7 @@ function MarkdownBody({
   valueProposition,
   targetUrl,
   postId,
+  industry,
   cardImages = [],
   cardSlides = [],
 }: {
@@ -120,6 +122,7 @@ function MarkdownBody({
   valueProposition: string;
   targetUrl: string;
   postId: string;
+  industry?: string;
   cardImages?: string[];
   cardSlides?: CardSlide[];
 }) {
@@ -321,6 +324,7 @@ function MarkdownBody({
           valueProposition={valueProposition}
           targetUrl={targetUrl}
           postId={postId}
+          industry={industry}
         />
       );
     }
@@ -347,6 +351,7 @@ function MarkdownBody({
       valueProposition={valueProposition}
       targetUrl={targetUrl}
       postId={postId}
+      industry={industry}
     />
   );
 
@@ -361,21 +366,24 @@ function CtaBanner({
   valueProposition,
   targetUrl,
   postId,
+  industry,
 }: {
   brandName: string;
   valueProposition: string;
   targetUrl: string;
   postId: string;
+  industry?: string;
 }) {
   const trackingUrl = `/api/track/click?post_id=${postId}&target_url=${encodeURIComponent(targetUrl)}`;
+  const cta = resolveIndustryCta(industry);
 
   return (
     <div className="my-10 p-8 bg-white rounded-2xl shadow-sm border border-slate-200 flex flex-col md:flex-row items-center justify-between gap-6">
       <div className="flex-1 text-center md:text-left">
-        <span className="bg-indigo-50 text-indigo-700 border border-indigo-100 px-3 py-1 rounded-full text-xs font-semibold uppercase tracking-wider mb-3 inline-block">
-          {brandName} 공식 추천 바로가기
+        <span className="bg-indigo-50 text-indigo-700 border border-indigo-100 px-3 py-1 rounded-full text-xs font-semibold tracking-wider mb-3 inline-block">
+          {brandName} {cta.badge}
         </span>
-        <h4 className="text-2xl font-bold mb-2 tracking-tight text-slate-900">지금 공식 솔루션 시작하기</h4>
+        <h4 className="text-2xl font-bold mb-2 tracking-tight text-slate-900">{cta.title}</h4>
         <p className="text-slate-600 text-sm leading-relaxed">{valueProposition}</p>
       </div>
       <a
@@ -384,7 +392,7 @@ function CtaBanner({
         rel="noopener noreferrer"
         className="w-full md:w-auto text-center bg-indigo-600 hover:bg-indigo-700 text-white px-8 py-4 rounded-xl font-bold transition duration-300 text-lg shadow-sm active:scale-95 whitespace-nowrap cursor-pointer"
       >
-        공식 서비스 시작하기 &rarr;
+        {cta.button}
       </a>
     </div>
   );
@@ -518,6 +526,7 @@ export default async function GuidePostPage({ params }: PageProps) {
               valueProposition={castWorkspace.value_proposition}
               targetUrl={castWorkspace.target_url}
               postId={castPost.id}
+              industry={castWorkspace.industry}
               cardImages={castPost.card_image_urls || []}
               cardSlides={castPost.card_slides || []}
             />

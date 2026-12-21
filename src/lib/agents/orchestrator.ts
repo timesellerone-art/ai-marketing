@@ -2,6 +2,7 @@ import { supabaseAdmin } from '../supabase/admin';
 import { runTrendFinder } from './trendFinder';
 import { runCopywriter } from './copywriter';
 import { runCriticAgent } from './criticAgent';
+import { analyzeUploadedPhotos, type PhotoVisionAnalysis } from '../media/photoVision';
 import type { CardVisualStyle, MarketingPost, Workspace } from '../marketing/types';
 
 /**
@@ -34,7 +35,7 @@ export async function runMarketingOrchestrator(
   // 1. 워크스페이스 활성 상태 및 잔여 크레딧 검증
   const { data: workspace, error: workspaceError } = await supabaseAdmin
     .from('workspaces')
-    .select('id, is_active, monthly_credits, used_credits, tone_rotation_index, owner_id, plan_tier')
+    .select('id, is_active, monthly_credits, used_credits, tone_rotation_index, owner_id, plan_tier, industry')
     .eq('id', workspaceId)
     .single();
 
@@ -90,6 +91,14 @@ export async function runMarketingOrchestrator(
     let revisionCount = 0;
     let criticPassed = false;
 
+    let photoAnalysis: PhotoVisionAnalysis | null = null;
+    if (uploadedImageUrls && uploadedImageUrls.length > 0) {
+      photoAnalysis = await analyzeUploadedPhotos({
+        imageUrls: uploadedImageUrls,
+        industry: workspace.industry || '',
+      });
+    }
+
     while (revisionCount <= 2) {
       // 에이전트 2: 카피라이팅 수행
       const copywritingResult = await runCopywriter({
@@ -98,6 +107,7 @@ export async function runMarketingOrchestrator(
         toneType,
         criticFeedback: currentFeedback,
         previousDraft: currentDraft || undefined,
+        photoAnalysis,
       });
 
       currentDraft = copywritingResult;
@@ -113,7 +123,7 @@ export async function runMarketingOrchestrator(
         naver_title: copywritingResult.naver_title,
         naver_content: copywritingResult.naver_content,
         category_tags: copywritingResult.category_tags,
-      });
+      }, { photoAnalysis });
 
       currentScore = criticResult.score;
       currentFeedback = criticResult.suggested_modifications || criticResult.feedback;
@@ -131,12 +141,12 @@ export async function runMarketingOrchestrator(
     // 4. 성공 시 마케팅 포스트 상태를 'drafted'로 최종 승급 업데이트
     const finalSlides = (uploadedImageUrls && uploadedImageUrls.length > 0)
       ? currentDraft.card_slides.map((slide: any, idx: number) => {
-          const photoUrl = uploadedImageUrls[idx] || uploadedImageUrls[idx % uploadedImageUrls.length];
+          const photoUrl = uploadedImageUrls[idx];
           if (!photoUrl) return slide;
           if (visualStyle === 'user_photo') {
             return { ...slide, backgroundImageUrl: photoUrl, imageUrl: photoUrl };
           }
-          return { ...slide, imageUrl: photoUrl };
+          return { ...slide, imageUrl: photoUrl, backgroundImageUrl: photoUrl };
         })
       : currentDraft.card_slides;
 

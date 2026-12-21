@@ -2,6 +2,8 @@ import { GoogleGenAI } from '@google/genai';
 import { supabaseAdmin } from '../supabase/admin';
 import { CriticGeminiSchema } from '../marketing/types';
 import type { CriticOutput, MarketingPost } from '../marketing/types';
+import { formatPhotoVisionForPrompt, type PhotoVisionAnalysis } from '../media/photoVision';
+import { formatGuardReport, inspectContentGuards } from './styleGuards';
 
 /**
  * 비평가 검수 에이전트 3 (Critic)
@@ -15,12 +17,15 @@ import type { CriticOutput, MarketingPost } from '../marketing/types';
  */
 export async function runCriticAgent(
   workspaceId: string,
-  postDraft: Partial<MarketingPost>
+  postDraft: Partial<MarketingPost>,
+  options?: { photoAnalysis?: PhotoVisionAnalysis | null }
 ): Promise<CriticOutput> {
+  const photoAnalysis = options?.photoAnalysis || null;
+
   // 1. 워크스페이스 정보 조회 (금칙어 확인용)
   const { data: workspace, error: workspaceError } = await supabaseAdmin
     .from('workspaces')
-    .select('id, name, forbidden_words, target_audience, value_proposition')
+    .select('id, name, industry, forbidden_words, target_audience, value_proposition')
     .eq('id', workspaceId)
     .single();
 
@@ -61,6 +66,10 @@ export async function runCriticAgent(
     '마지막으로',
     '결론적으로',
     '살펴보겠습니다',
+    '해줍니다',
+    '주었습니다',
+    '힐링 요소',
+    '매력 포인트',
   ];
   const detectedCliches: string[] = [];
   for (const cliche of aiCliches) {
@@ -68,6 +77,14 @@ export async function runCriticAgent(
       detectedCliches.push(cliche);
     }
   }
+
+  const guardReport = inspectContentGuards({
+    text: contentSnapshot,
+    industry: workspace.industry,
+    forbiddenWords,
+    photoAnalysis,
+    profileText: `${workspace.value_proposition || ''} ${workspace.name || ''}`,
+  });
 
   // 4. Gemini 호출 설정
   const apiKey = process.env.GEMINI_API_KEY;
@@ -88,7 +105,10 @@ export async function runCriticAgent(
 3. **AI 상투적인 어휘 및 기계적 구조 (-10점 / 발견 건당):** 독자의 흥미를 떨어뜨리는 AI 클리셰 말투(예: "~에 대해 알아보겠습니다", "첫째로, 둘째로", "혁신적인", "비약적인", "첫걸음" 등)나 천편일률적인 서술 구조는 감점의 핵심 요인입니다.
    - **첫 문장 인사 금지:** 본문 첫 문장에 "안녕하세요!", "반갑습니다!", "오늘은 ~ 이야기를 가져왔어요" 등이 기재된 경우 무조건 감점하십시오. 독자의 생생한 고민이나 상황으로 즉각 시작해야 합니다.
    - **소제목 결론 표현 금지:** 소제목(H2, H3)이나 본문 내에 "글을 마치며", "결론적으로", "마무리하며" 같은 뻔하고 진부한 표현이 들어간 경우 즉시 감점하십시오.
-   - **문미 어미 중복 금지:** 동일한 문장 끝맺음 어미("~하더라고요", "~답니다")가 연달아 2문장 연속 똑같이 끝날 경우(예: "~했답니다. ~했답니다" 또는 "~하더라고요. ~하더라고요") 다양성 결여로 감점하십시오.
+   - **문미 어미 중복 금지:** 동일한 문장 끝맺음 어미가 연달아 2문장 연속 똑같이 끝날 경우 다양성 결여로 감점하십시오. 블로그·카드뉴스·숏폼 모두 동일합니다.
+   - **공통 금지어:** "~해줍니다", "~주었습니다", "힐링 요소", "매력 포인트"가 어느 채널에든 있으면 감점하고 불합격 처리하십시오.
+   - **사진 일치:** 업로드 사진 facts/pricesOrRates에 없는 효능·보장·가격·조건을 단정하면 감점하십시오. uncertain 항목을 본문에 단정하면 확인 플래그로 올리고 불합격 처리하십시오.
+   - **업종 민감 표현:** 의료·법률·부동산·가격/할인 표현은 프로필 금칙어 및 확인 플래그와 함께 검수하십시오.
 4. **임의 시간 단정 및 문맥 불일치 검출 (-15점 / 발견 시):**
    - 브랜드 명세에 없는 구체적인 소요 시간(예: "3초 만에", "10초 만에" 등)을 임의로 날조했거나, 본문 주제(예: 원상복구 특약)와 브랜드 해결책(예: 특약 핵심 요약 및 조항 검토)이 어긋나서 1:1로 일관성 있게 일치하지 않는 경우 감점하십시오.
 5. **오탈자 및 제휴 고지 누락 검수 (-10점 / 발견 시):**
@@ -105,6 +125,7 @@ export async function runCriticAgent(
   const prompt = `
 ### 브랜드 환경 정보
 - 브랜드명: ${workspace.name}
+- 업종: ${workspace.industry || '(없음)'}
 - 타겟 고객층: ${workspace.target_audience}
 - 브랜드 가치 제안: ${workspace.value_proposition}
 - 설정된 금칙어 목록: [${forbiddenWords.join(', ')}]
@@ -118,6 +139,12 @@ ${detectedCliches.length > 0
   ? `- [주의] 검출된 기계식 말투 의심 단어: [${detectedCliches.join(', ')}] (자연스러운 문장 검토 요망)` 
   : '- 기계식 상투 단어 검출 없음'
 }
+${formatGuardReport(guardReport)}
+
+### 업로드 사진 Vision 추출 (facts만 사실, uncertain은 확인 보류)
+"""
+${formatPhotoVisionForPrompt(photoAnalysis)}
+"""
 
 ### 검수 대상 원고 스냅샷
 - 블로그 제목: ${postDraft.seo_title || '(비어있음)'}
@@ -191,6 +218,16 @@ ${postDraft.naver_content || '(비어있음)'}
 
   try {
     const result = JSON.parse(responseText) as CriticOutput;
+    const forbiddenHits = (forbiddenWords || []).filter((word: string) =>
+      word && (contentSnapshot.toLowerCase().includes(word.toLowerCase()))
+    );
+    if (guardReport.failed || forbiddenHits.length > 0) {
+      result.passed = false;
+      result.score = Math.min(result.score ?? 0, 72);
+      const extra = formatGuardReport(guardReport);
+      result.feedback = `${result.feedback || ''}\n[공통 가드 검수]\n${extra}`.trim();
+      result.suggested_modifications = `${result.suggested_modifications || ''}\n공통 금지어·종결어미 반복·사진 불일치·업종 민감 표현을 제거하고, 사진 facts와 프로필에 있는 내용만 남기십시오.\n${extra}`.trim();
+    }
     return result;
   } catch (parseError: any) {
     throw new Error(`Failed to parse Critic JSON response: ${parseError.message}. Response was: ${responseText}`);

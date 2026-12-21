@@ -3,6 +3,7 @@ import { generateCardNewsImages } from '../media/cardGenerator';
 import { uploadCardNewsImages } from '../media/storageUploader';
 import { requestShortVideoGeneration } from '../media/shortVideoWorker';
 import { attachAiMagazineBackgrounds } from '../media/magazineBackgrounds';
+import { isUserUploadedImageUrl, photorealFallbackAt } from '../media/sceneImageFallbacks';
 import type { CardVisualStyle, MarketingPost } from '../marketing/types';
 
 /**
@@ -280,11 +281,20 @@ async function prepareSlidesForVisualStyle(
 ) {
   const slides = [...(post.card_slides || [])];
 
-  if (visualStyle === 'user_photo') {
-    return slides.map((slide) => ({
-      ...slide,
-      backgroundImageUrl: slide.backgroundImageUrl || slide.imageUrl,
-    }));
+  const hasUserPhotos = slides.some(
+    (slide) => isUserUploadedImageUrl(slide.imageUrl) || isUserUploadedImageUrl(slide.backgroundImageUrl)
+  );
+
+  if (visualStyle === 'user_photo' || hasUserPhotos) {
+    return slides.map((slide, idx) => {
+      const userUrl = [slide.imageUrl, slide.backgroundImageUrl].find((url) => isUserUploadedImageUrl(url));
+      const resolved = userUrl || photorealFallbackAt(workspace.industry, idx);
+      return {
+        ...slide,
+        imageUrl: resolved,
+        backgroundImageUrl: resolved,
+      };
+    });
   }
 
   if (visualStyle === 'ai_magazine') {

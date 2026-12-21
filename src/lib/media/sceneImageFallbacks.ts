@@ -97,3 +97,18 @@ export function fillMissingSceneImageUrls(
     return pool[idx % pool.length];
   });
 }
+
+export function isUserUploadedImageUrl(url?: string | null): boolean {
+  return /user-uploaded/i.test(url || '');
+}
+
+/**
+ * 사용자 업로드 컷을 업종과 무관하게 앞에 고정하고,
+ * 비어 있는 컷만 해당 업종 폴백 풀로 채웁니다. 업로드 사진을 순환 복제하지 않습니다.
+ */
+export function prioritizeUserImagesThenFallback(
+  urls: (string | undefined)[],
+  industry?: string | null
+): string[] {
+  return fillMissingSceneImageUrls(urls, industry);
+}

@@ -5,7 +5,7 @@ import { toggleWorkspaceActive, triggerManualGeneration, retryFailedPost, update
 import type { Workspace, MarketingPost } from '../../lib/marketing/types';
 import AIChatWidget from './AIChatWidget';
 import { generateBrowserShortVideo } from '../../lib/media/browserVideoMaker';
-import { fillMissingSceneImageUrls } from '../../lib/media/sceneImageFallbacks';
+import { fillMissingSceneImageUrls, isUserUploadedImageUrl } from '../../lib/media/sceneImageFallbacks';
 import {
   DEFAULT_VOICE_PERSONA,
   VOICE_PERSONAS,
@@ -390,11 +390,18 @@ export default function DashboardClient({ workspace, initialPosts }: DashboardCl
         }
       }
 
-      // 2단계: 2가지 핵심 모션 (한국화 스톡 동영상 / AI 실사 매거진) — 스톡 실패 시 매거진 폴백
-      let sceneVideoUrls: (string | undefined)[] = scenes.map(() => undefined);
-      let motionMode = shortMotionStyle;
+      // 2단계: 사용자 업로드 사진이 있으면 업종과 무관하게 최우선. 부족 컷만 업종 폴백.
+      const uploadedSceneUrls: (string | undefined)[] = scenes.map((_, idx) => {
+        const slide = selectedPost.card_slides?.[idx];
+        const candidate = slide?.imageUrl || slide?.backgroundImageUrl;
+        return isUserUploadedImageUrl(candidate) ? candidate : undefined;
+      });
+      const hasUserPhotos = uploadedSceneUrls.some(Boolean);
 
-      if (motionMode === 'stock') {
+      let sceneVideoUrls: (string | undefined)[] = scenes.map(() => undefined);
+      let motionMode = hasUserPhotos ? 'user_photo' : shortMotionStyle;
+
+      if (!hasUserPhotos && motionMode === 'stock') {
         setVideoProgresses(prev => ({ ...prev, [postId]: '한국화 실사 스톡 영상 검색 중...' }));
         try {
           const stockRes = await fetch('/api/media/stock-video', {
@@ -422,10 +429,12 @@ export default function DashboardClient({ workspace, initialPosts }: DashboardCl
       }
 
       // 매거진 모션: 1번~마지막 씬까지 한국인·한국 배경 실사를 생성 (서양인 스톡 혼입 없음)
-      let sceneImageUrls: (string | undefined)[] = scenes.map((_, idx) =>
-        selectedPost.card_slides?.[idx]?.backgroundImageUrl || undefined
-      );
-      const needsPhotoreal = motionMode === 'magazine' && sceneImageUrls.some((u) => !u);
+      let sceneImageUrls: (string | undefined)[] = hasUserPhotos
+        ? uploadedSceneUrls
+        : scenes.map((_, idx) =>
+            selectedPost.card_slides?.[idx]?.backgroundImageUrl || selectedPost.card_slides?.[idx]?.imageUrl || undefined
+          );
+      const needsPhotoreal = !hasUserPhotos && motionMode === 'magazine' && sceneImageUrls.some((u) => !u);
       if (needsPhotoreal) {
         setVideoProgresses(prev => ({ ...prev, [postId]: '한국인·한국 배경 AI 실사 생성 중...' }));
         try {
