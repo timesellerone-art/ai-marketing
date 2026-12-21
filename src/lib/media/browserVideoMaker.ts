@@ -1,6 +1,8 @@
 import { Muxer, ArrayBufferTarget } from 'mp4-muxer';
 import { formatCoverHeadline } from './coverHeadline';
 import { toTtsSpeechText } from './ttsPronunciation';
+import { BGM_FADE_OUT_SEC, BGM_MIX_GAIN, resolveBgmSrc } from './bgmPresets';
+import { photorealFallbackPool } from './sceneImageFallbacks';
 
 /**
  * 브라우저 자체 숏폼 영상 합성 엔진 (Browser-Side Short Video Maker with TTS Sync)
@@ -28,10 +30,11 @@ export interface VideoMakerOptions {
   cardSlides?: { title: string; description: string }[]; // 슬라이드 텍스트 폴백용 옵션 추가
   hookTitle?: string; // 상단 고정 후킹 헤드라인 (쇼츠 시선 고정용)
   valueLine?: string; // 마지막 씬 상단용 핵심 서비스 가치 (상호명 대신)
+  industry?: string; // 업종별 BGM·실사 폴백 이미지 매핑
 }
 
 export async function generateBrowserShortVideo(options: VideoMakerOptions): Promise<Blob> {
-  const { cardImageUrls = [], scenes = [], brandName, theme = 'modern_dark', onProgress, ttsAudios, cardSlides, hookTitle, valueLine } = options;
+  const { cardImageUrls = [], scenes = [], brandName, theme = 'modern_dark', onProgress, ttsAudios, cardSlides, hookTitle, valueLine, industry } = options;
 
   console.log('[BROWSER VIDEO MAKER] Initializing client-side short video generation with TTS Sync...', {
     slidesCount: cardImageUrls.length,
@@ -52,7 +55,6 @@ export async function generateBrowserShortVideo(options: VideoMakerOptions): Pro
   let audioEncoder: AudioEncoder | null = null;
   let bgmSource: AudioBufferSourceNode | null = null;
   let bgmGain: GainNode | null = null;
-  let bgmOscillators: OscillatorNode[] = [];
   const loadedVideos: (HTMLVideoElement | null)[] = [];
 
   try {
@@ -65,21 +67,23 @@ export async function generateBrowserShortVideo(options: VideoMakerOptions): Pro
       console.warn('[BROWSER VIDEO MAKER] Failed to auto-resume AudioContext:', e);
     }
 
-    // 잔잔한 배경음악: ambient.mp3 우선 로드, 실패 시 로파이 앰비언트 패드로 폴백
+    // 업종별 BGM 로드. 실패해도 TTS만으로 렌더링을 계속합니다.
     let bgmBuffer: AudioBuffer | null = null;
+    const bgmSrc = resolveBgmSrc(industry);
     try {
       onProgress?.('BGM 배경음악 확인 중...');
-      const bgmRes = await fetch('/bgm/ambient.mp3', { cache: 'force-cache' });
+      const bgmRes = await fetch(bgmSrc, { cache: 'force-cache' });
       const contentType = bgmRes.headers.get('content-type') || '';
       if (bgmRes.ok && (!contentType || /audio|mpeg|mp3|octet-stream/i.test(contentType))) {
         const bgmArrBuf = await bgmRes.arrayBuffer();
         if (bgmArrBuf.byteLength > 1024) {
-          bgmBuffer = await audioCtx.decodeAudioData(bgmArrBuf);
-          console.log('[BROWSER VIDEO MAKER] Successfully loaded ambient BGM.');
+          bgmBuffer = await audioCtx.decodeAudioData(bgmArrBuf.slice(0));
+          console.log(`[BROWSER VIDEO MAKER] Successfully loaded industry BGM: ${bgmSrc}`);
         }
       }
     } catch (bgmErr) {
-      console.warn('[BROWSER VIDEO MAKER] ambient.mp3 load failed — will use lo-fi pad fallback:', bgmErr);
+      console.warn(`[BROWSER VIDEO MAKER] BGM load failed (${bgmSrc}) — continuing without BGM:`, bgmErr);
+      bgmBuffer = null;
     }
 
     const audioDest = audioCtx.createMediaStreamDestination();
@@ -148,9 +152,10 @@ export async function generateBrowserShortVideo(options: VideoMakerOptions): Pro
     onProgress?.('리소스 이미지·영상을 로드하는 중...');
 
     const photorealFlags: boolean[] = scenes.map(() => false);
+    const fallbackPool = photorealFallbackPool(industry);
 
     for (let i = 0; i < scenes.length; i++) {
-      const photorealUrl = scenes[i].imageUrl;
+      const photorealUrl = (scenes[i].imageUrl || '').trim();
       const cardUrl = cardImageUrls.length > 0 ? cardImageUrls[i % cardImageUrls.length] : undefined;
       let loaded: HTMLImageElement | null = null;
       let usedPhotoreal = false;
@@ -189,6 +194,33 @@ export async function generateBrowserShortVideo(options: VideoMakerOptions): Pro
         }
       } else {
         loadedVideos.push(null);
+      }
+    }
+
+    // 후반 컷 이미지 누락 방어: 업종 실사 풀 순환 → 이전(또는 다른) 정상 컷 재사용
+    for (let i = 0; i < scenes.length; i++) {
+      if (loadedImages[i] || loadedVideos[i]) continue;
+
+      for (let offset = 0; offset < fallbackPool.length; offset++) {
+        const fallbackUrl = fallbackPool[(i + offset) % fallbackPool.length];
+        try {
+          const fallbackImg = await loadImageWithTimeout(fallbackUrl, 6000);
+          loadedImages[i] = fallbackImg;
+          photorealFlags[i] = true;
+          console.warn(`[BROWSER VIDEO MAKER] Scene ${i + 1} filled from industry photoreal fallback pool.`);
+          break;
+        } catch (err: any) {
+          console.warn(`[BROWSER VIDEO MAKER] Fallback image failed for scene ${i + 1}:`, err.message);
+        }
+      }
+
+      if (!loadedImages[i]) {
+        const reused = findReusableSceneImage(loadedImages, i);
+        if (reused) {
+          loadedImages[i] = reused;
+          photorealFlags[i] = true;
+          console.warn(`[BROWSER VIDEO MAKER] Scene ${i + 1} reused a previous valid scene image.`);
+        }
       }
     }
 
@@ -234,13 +266,25 @@ export async function generateBrowserShortVideo(options: VideoMakerOptions): Pro
         audioEncoder.configure(webCodecsConfig.audioConfig);
 
         onProgress?.('TTS·BGM 오디오 트랙 믹싱 중...');
-        const mixedAudio = await mixScenesToAudioBuffer(
-          webCodecsConfig.sampleRate,
-          totalDuration,
-          sceneDurations,
-          audioBuffers,
-          bgmBuffer
-        );
+        let mixedAudio: AudioBuffer;
+        try {
+          mixedAudio = await mixScenesToAudioBuffer(
+            webCodecsConfig.sampleRate,
+            totalDuration,
+            sceneDurations,
+            audioBuffers,
+            bgmBuffer
+          );
+        } catch (bgmMixErr) {
+          console.warn('[BROWSER VIDEO MAKER] BGM mix failed — mixing TTS only:', bgmMixErr);
+          mixedAudio = await mixScenesToAudioBuffer(
+            webCodecsConfig.sampleRate,
+            totalDuration,
+            sceneDurations,
+            audioBuffers,
+            null
+          );
+        }
         await encodeAudioBufferAac(audioEncoder, mixedAudio);
         console.log('[BROWSER VIDEO MAKER] WebCodecs MP4 session ready', {
           videoCodec: webCodecsConfig.videoConfig.codec,
@@ -326,28 +370,29 @@ export async function generateBrowserShortVideo(options: VideoMakerOptions): Pro
       sceneTimeRanges
     });
 
-    if (!useWebCodecs) {
-      bgmGain = audioCtx.createGain();
-      bgmGain.gain.setValueAtTime(0.22, audioCtx.currentTime);
-      bgmGain.connect(audioDest);
-      bgmGain.connect(audioCtx.destination);
+    if (!useWebCodecs && bgmBuffer) {
+      try {
+        bgmGain = audioCtx.createGain();
+        bgmGain.gain.setValueAtTime(BGM_MIX_GAIN, audioCtx.currentTime);
+        bgmGain.connect(audioDest);
+        bgmGain.connect(audioCtx.destination);
 
-      if (bgmBuffer) {
         bgmSource = audioCtx.createBufferSource();
         bgmSource.buffer = bgmBuffer;
         bgmSource.loop = true;
         bgmSource.connect(bgmGain);
         bgmSource.start(baseScheduledTime);
-        console.log('[BROWSER VIDEO MAKER] Mixing ambient.mp3 BGM at gain 0.22');
-      } else {
-        bgmOscillators = setupLofiAmbientPad(audioCtx, bgmGain, totalDuration, baseScheduledTime);
-        console.log('[BROWSER VIDEO MAKER] Mixing lo-fi ambient pad fallback BGM at gain 0.22');
-      }
+        console.log(`[BROWSER VIDEO MAKER] Mixing industry BGM at gain ${BGM_MIX_GAIN}`);
 
-      const fadeOutStart = baseScheduledTime + totalDuration - 1.5;
-      if (fadeOutStart > baseScheduledTime) {
-        bgmGain.gain.setValueAtTime(0.22, fadeOutStart);
-        bgmGain.gain.linearRampToValueAtTime(0, baseScheduledTime + totalDuration);
+        const fadeOutStart = baseScheduledTime + totalDuration - BGM_FADE_OUT_SEC;
+        if (fadeOutStart > baseScheduledTime) {
+          bgmGain.gain.setValueAtTime(BGM_MIX_GAIN, fadeOutStart);
+          bgmGain.gain.linearRampToValueAtTime(0, baseScheduledTime + totalDuration);
+        }
+      } catch (bgmPlayErr) {
+        console.warn('[BROWSER VIDEO MAKER] BGM playback failed — continuing with TTS only:', bgmPlayErr);
+        bgmSource = null;
+        bgmGain = null;
       }
     }
 
@@ -691,11 +736,6 @@ export async function generateBrowserShortVideo(options: VideoMakerOptions): Pro
       console.warn('[BGM CLEANUP ERROR]', bgmStopErr);
     }
     try {
-      bgmOscillators.forEach((osc) => {
-        try { osc.stop(); } catch (_) {}
-      });
-    } catch (_) {}
-    try {
       loadedVideos.forEach((v) => {
         if (!v) return;
         try {
@@ -940,6 +980,19 @@ function lastSceneHeadline(
   return candidates[0] || '지금 바로 확인해 보세요';
 }
 
+function findReusableSceneImage(
+  images: (HTMLImageElement | null)[],
+  currentIdx: number
+): HTMLImageElement | null {
+  for (let i = currentIdx - 1; i >= 0; i--) {
+    if (images[i]) return images[i];
+  }
+  for (let i = currentIdx + 1; i < images.length; i++) {
+    if (images[i]) return images[i];
+  }
+  return null;
+}
+
 function loadImageWithTimeout(url: string, timeoutMs: number): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
     const img = new Image();
@@ -1099,62 +1152,6 @@ function getShortSubtitleChunks(text: string): string[] {
   return chunks.length > 0 ? chunks : [clean];
 }
 
-/**
- * ambient.mp3 로드 실패 시 사용하는 부드러운 로파이 앰비언트 코드 패드
- * Cmaj7 → Am7 → Fmaj7 → G6, 저음 sine + 로우패스, 성우를 가리지 않는 잔잔한 톤
- */
-function setupLofiAmbientPad(
-  audioCtx: BaseAudioContext,
-  destination: AudioNode,
-  totalDuration: number,
-  startAt: number
-): OscillatorNode[] {
-  const filter = audioCtx.createBiquadFilter();
-  filter.type = 'lowpass';
-  filter.frequency.setValueAtTime(380, startAt);
-  filter.Q.setValueAtTime(0.7, startAt);
-  filter.connect(destination);
-
-  const chords = [
-    [130.81, 196.0, 261.63, 329.63], // Cmaj7
-    [110.0, 164.81, 220.0, 261.63],  // Am7
-    [87.31, 174.61, 220.0, 261.63],  // Fmaj7
-    [98.0, 146.83, 196.0, 246.94],   // G6-ish
-  ];
-
-  const chordDuration = 4.5;
-  const oscillators: OscillatorNode[] = [];
-  let t = startAt;
-  let chordIdx = 0;
-
-  while (t < startAt + totalDuration + 0.5) {
-    const freqs = chords[chordIdx % chords.length];
-    freqs.forEach((freq, noteIdx) => {
-      const osc = audioCtx.createOscillator();
-      osc.type = noteIdx === 0 ? 'sine' : 'triangle';
-      osc.frequency.setValueAtTime(freq, t);
-      osc.detune.setValueAtTime((noteIdx - 1.5) * 4, t);
-
-      const noteGain = audioCtx.createGain();
-      noteGain.gain.setValueAtTime(0, t);
-      noteGain.gain.linearRampToValueAtTime(0.12, t + 1.2);
-      noteGain.gain.setValueAtTime(0.12, t + chordDuration - 1.2);
-      noteGain.gain.linearRampToValueAtTime(0, t + chordDuration);
-
-      osc.connect(noteGain);
-      noteGain.connect(filter);
-      osc.start(t);
-      osc.stop(t + chordDuration + 0.05);
-      oscillators.push(osc);
-    });
-
-    t += chordDuration - 0.8; // 코드 오버랩으로 끊김 없는 패드
-    chordIdx++;
-  }
-
-  return oscillators;
-}
-
 type WebCodecsMp4Config = {
   videoConfig: VideoEncoderConfig;
   audioConfig: AudioEncoderConfig;
@@ -1273,22 +1270,20 @@ async function mixScenesToAudioBuffer(
     t += sceneDurations[i];
   }
 
-  const bgmGain = offline.createGain();
-  bgmGain.gain.setValueAtTime(0.22, 0);
-  const fadeStart = Math.max(0, totalDuration - 1.5);
-  bgmGain.gain.setValueAtTime(0.22, fadeStart);
-  bgmGain.gain.linearRampToValueAtTime(0, Math.max(totalDuration, 0.05));
-  bgmGain.connect(offline.destination);
-
   if (bgmBuffer) {
+    const bgmGain = offline.createGain();
+    bgmGain.gain.setValueAtTime(BGM_MIX_GAIN, 0);
+    const fadeStart = Math.max(0, totalDuration - BGM_FADE_OUT_SEC);
+    bgmGain.gain.setValueAtTime(BGM_MIX_GAIN, fadeStart);
+    bgmGain.gain.linearRampToValueAtTime(0, Math.max(totalDuration, 0.05));
+    bgmGain.connect(offline.destination);
+
     const src = offline.createBufferSource();
     src.buffer = bgmBuffer;
     src.loop = true;
     src.connect(bgmGain);
     src.start(0);
     src.stop(Math.max(totalDuration, 0.05));
-  } else {
-    setupLofiAmbientPad(offline, bgmGain, totalDuration, 0);
   }
 
   return offline.startRendering();

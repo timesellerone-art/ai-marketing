@@ -5,6 +5,7 @@ import { toggleWorkspaceActive, triggerManualGeneration, retryFailedPost, update
 import type { Workspace, MarketingPost } from '../../lib/marketing/types';
 import AIChatWidget from './AIChatWidget';
 import { generateBrowserShortVideo } from '../../lib/media/browserVideoMaker';
+import { fillMissingSceneImageUrls } from '../../lib/media/sceneImageFallbacks';
 import {
   DEFAULT_VOICE_PERSONA,
   VOICE_PERSONAS,
@@ -322,15 +323,15 @@ export default function DashboardClient({ workspace, initialPosts }: DashboardCl
         if (scenes.length === 4 || scenes.length === 0) {
           scenes.push({
             timeframe: `${scenes.length * 6}~${(scenes.length + 1) * 6}초`,
-            narration: `자세한 정보는 ${currentWorkspace.name} 프로필 링크 또는 공식 웹사이트를 통해 확인하실 수 있습니다. 지금 바로 시작해 보세요!`,
-            subtitle: `${currentWorkspace.name}에서 지금 바로 확인해 보세요!`,
+            narration: `자세한 건, ${currentWorkspace.name} 프로필 링크나 공식 사이트에서 보면 되거든요. 지금 바로 시작해 볼까요?`,
+            subtitle: `지금 바로 확인해 보죠`,
             visual: 'CTA 마무리 카드'
           });
         } else {
           const prevScene = scenes[scenes.length - 1];
           scenes.push({
             timeframe: `${scenes.length * 6}~${(scenes.length + 1) * 6}초`,
-            narration: prevScene.narration || '더 풍부하고 유익한 마케팅 정보를 다음 소식에서 전해드리겠습니다.',
+            narration: prevScene.narration || '솔직히, 여기까지 보면 감이 오거든요. 다음 소식도 이어서 볼게요.',
             subtitle: prevScene.subtitle || '마케팅 정보 확인하기',
             visual: prevScene.visual || '정보 콘텐츠 슬라이드'
           });
@@ -452,6 +453,8 @@ export default function DashboardClient({ workspace, initialPosts }: DashboardCl
         }
       }
 
+      sceneImageUrls = fillMissingSceneImageUrls(sceneImageUrls, currentWorkspace.industry);
+
       // 3단계: 비디오 및 오디오 렌더링 합성 실행
       setVideoProgresses(prev => ({ ...prev, [postId]: '카드뉴스·자막·음성 영상 합성 중... (합성 엔진 초기화 중...)' }));
 
@@ -466,6 +469,7 @@ export default function DashboardClient({ workspace, initialPosts }: DashboardCl
           imageUrl: sceneImageUrls[idx],
         })),
         brandName: currentWorkspace.name,
+        industry: currentWorkspace.industry,
         theme: cardTheme,
         ttsAudios: ttsAudios,
         cardSlides: selectedPost.card_slides,

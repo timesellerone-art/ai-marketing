@@ -5,6 +5,26 @@ import {
   type VoicePersonaId,
 } from './ttsVoices';
 
+/** 숏폼 TTS: 한국인 크리에이터처럼 자연스럽게 말하도록 공통 지시 */
+export const SHORTFORM_TTS_INSTRUCTION =
+  '실제 한국인 크리에이터가 친구에게 추천하듯 자연스러운 숨소리와 억양, 부드러운 연음을 살려 매끄럽게 말하세요.';
+
+const SHORTFORM_TTS_SPEED_MIN = 1.1;
+const SHORTFORM_TTS_SPEED_MAX = 1.12;
+
+function shortformTtsSpeed(personaSpeed: number): number {
+  const n = Number.isFinite(personaSpeed) ? personaSpeed : 1.11;
+  const clamped = Math.min(SHORTFORM_TTS_SPEED_MAX, Math.max(SHORTFORM_TTS_SPEED_MIN, n));
+  return Math.round(clamped * 100) / 100;
+}
+
+function shortformTtsInstructions(personaInstructions: string): string {
+  const base = (personaInstructions || '').trim();
+  if (!base) return SHORTFORM_TTS_INSTRUCTION;
+  if (base.includes(SHORTFORM_TTS_INSTRUCTION)) return base;
+  return `${base} ${SHORTFORM_TTS_INSTRUCTION}`;
+}
+
 export async function synthesizeOpenAiSpeech(
   text: string,
   voicePersona?: string | null
@@ -23,15 +43,16 @@ export async function synthesizeOpenAiSpeech(
 
   for (const model of models) {
     const voice = voiceForModel(persona, model);
+    const speed = shortformTtsSpeed(persona.speed);
     const payload: Record<string, string | number> = {
       model,
       voice,
       input: text,
       response_format: 'mp3',
-      speed: persona.speed,
+      speed,
     };
     if (supportsTtsInstructions(model)) {
-      payload.instructions = persona.instructions;
+      payload.instructions = shortformTtsInstructions(persona.instructions);
     }
 
     const response = await fetch('https://api.openai.com/v1/audio/speech', {
@@ -49,7 +70,7 @@ export async function synthesizeOpenAiSpeech(
     }
 
     lastError = await response.text();
-    console.warn(`[TTS] model=${model} voice=${voice} speed=${persona.speed} failed:`, lastError);
+    console.warn(`[TTS] model=${model} voice=${voice} speed=${speed} failed:`, lastError);
   }
 
   throw new Error(`OpenAI Speech API returned error: ${lastError}`);
