@@ -4,6 +4,7 @@ import { notFound } from 'next/navigation';
 import type { Metadata } from 'next';
 import { supabaseAdmin } from '../../../lib/supabase/admin';
 import type { Workspace, MarketingPost } from '../../../lib/marketing/types';
+import { publicGuideSnippet, resolvePublicUrl } from '../../../lib/media/placeholderUrl';
 
 interface PageProps {
   params: Promise<{
@@ -70,22 +71,24 @@ export default async function WorkspaceGuideListPage({
             <span className="bg-indigo-50 text-indigo-700 border border-indigo-100 px-3 py-1 rounded-full text-xs font-semibold uppercase tracking-wider mb-4 inline-block">
               {castWorkspace.industry} • 가이드 허브
             </span>
-            <h1 className="text-3xl sm:text-4xl lg:text-5xl font-extrabold tracking-tight mb-4 text-slate-900">
+            <h1 className="text-3xl sm:text-4xl lg:text-5xl font-extrabold tracking-tight mb-4 text-slate-900 break-keep [overflow-wrap:normal]">
               {castWorkspace.name} 공식 마케팅 블로그
             </h1>
             <p className="text-lg text-slate-600 leading-relaxed mb-6">
               {castWorkspace.value_proposition}
             </p>
-            <div className="flex">
-              <a
-                href={castWorkspace.target_url}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="bg-indigo-600 hover:bg-indigo-700 text-white font-bold px-6 py-3 rounded-xl shadow-sm transition duration-300 inline-flex items-center gap-2"
-              >
-                공식 홈페이지 방문하기 &rarr;
-              </a>
-            </div>
+            {resolvePublicUrl(castWorkspace.target_url) ? (
+              <div className="flex">
+                <a
+                  href={resolvePublicUrl(castWorkspace.target_url)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="bg-indigo-600 hover:bg-indigo-700 text-white font-bold px-6 py-3 rounded-xl shadow-sm transition duration-300 inline-flex items-center gap-2"
+                >
+                  공식 홈페이지 방문하기 &rarr;
+                </a>
+              </div>
+            ) : null}
           </div>
         </header>
 
@@ -133,9 +136,7 @@ export default async function WorkspaceGuideListPage({
             {filteredPosts.map((post) => {
               // 본문 요약 텍스트 추출 (첫 100자 정도)
               const summary = post.seo_content
-                ? post.seo_content
-                    .replace(/[#*`>_\-\[\]()]/g, '') // 마크다운 서식 제거
-                    .substring(0, 110) + '...'
+                ? `${publicGuideSnippet(post.seo_content, 110)}...`
                 : '상세 가이드 내용을 확인하세요.';
 
               return (
@@ -180,7 +181,7 @@ export default async function WorkspaceGuideListPage({
                       </div>
 
                       {/* 아티클 제목 */}
-                      <h3 className="text-xl font-bold text-slate-900 mb-2.5 leading-snug line-clamp-2 hover:text-indigo-600 transition">
+                      <h3 className="text-xl font-bold text-slate-900 mb-2.5 leading-snug line-clamp-2 hover:text-indigo-600 transition break-keep [overflow-wrap:normal]">
                         <Link href={`/guide/${workspaceSlug}/${post.slug}`}>
                           {post.seo_title}
                         </Link>
@@ -238,7 +239,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   if (!workspace) return {};
 
   const title = `${workspace.name} 공식 마케팅 가이드 센터`;
-  const description = workspace.value_proposition;
+  const description = publicGuideSnippet(workspace.value_proposition, 150);
 
   return {
     title,

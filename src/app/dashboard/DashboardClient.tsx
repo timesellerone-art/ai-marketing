@@ -347,29 +347,24 @@ export default function DashboardClient({ workspace, initialPosts }: DashboardCl
         }
       ];
 
-      // 대본이 5개 미만인 경우 마무리 CTA 장면을 포함하여 총 5개 장면으로 자동 구성
-      while (scenes.length < 5) {
-        if (scenes.length === 4 || scenes.length === 0) {
-          scenes.push({
-            timeframe: `${scenes.length * 6}~${(scenes.length + 1) * 6}초`,
-            narration: `자세한 건, ${currentWorkspace.name} 프로필 링크나 공식 사이트에서 보면 되거든요. 지금 바로 시작해 볼까요?`,
-            subtitle: `지금 바로 확인해 보죠`,
-            visual: 'CTA 마무리 카드'
-          });
-        } else {
-          const prevScene = scenes[scenes.length - 1];
-          scenes.push({
-            timeframe: `${scenes.length * 6}~${(scenes.length + 1) * 6}초`,
-            narration: prevScene.narration || '솔직히, 여기까지 보면 감이 오거든요. 다음 소식도 이어서 볼게요.',
-            subtitle: prevScene.subtitle || '마케팅 정보 확인하기',
-            visual: prevScene.visual || '정보 콘텐츠 슬라이드'
-          });
-        }
+      const visibleCards = visibleCardImageUrls(selectedPost.card_image_urls, selectedPost.card_slides);
+      const cardCount = Math.min(visibleCards.length || 4, 4);
+      if (scenes.length > cardCount) {
+        scenes.splice(cardCount);
+      }
+      while (scenes.length < cardCount) {
+        const prevScene = scenes[scenes.length - 1];
+        scenes.push({
+          timeframe: `${scenes.length * 7}~${(scenes.length + 1) * 7}초`,
+          narration: prevScene?.narration || `자세한 건, ${currentWorkspace.name} 안내에서 보면 되거든요.`,
+          subtitle: prevScene?.subtitle || '방문 전 안내 확인',
+          visual: prevScene?.visual || '운영 안내 카드'
+        });
       }
 
       // 1단계: OpenAI High-Quality TTS API 호출 (캐싱 적용: 사용자가 '재생성'을 요청하지 않았고 기존 캐시가 있다면 즉시 재사용)
       let ttsAudios = undefined;
-      const ttsCacheKey = `${postId}::${ttsVoicePersona}::pron-v2`;
+      const ttsCacheKey = `${postId}::${ttsVoicePersona}::pron-v3`;
       const cachedAudios = ttsAudiosCache[ttsCacheKey];
 
       if (cachedAudios && !forceRegenerate) {
@@ -471,7 +466,7 @@ export default function DashboardClient({ workspace, initialPosts }: DashboardCl
       setVideoProgresses(prev => ({ ...prev, [postId]: '카드뉴스·자막·음성 영상 합성 중... (합성 엔진 초기화 중...)' }));
 
       const blob = await generateBrowserShortVideo({
-        cardImageUrls: selectedPost.card_image_urls || [],
+        cardImageUrls: visibleCards.slice(0, 4),
         scenes: scenes.map((s, idx) => ({
           timeframe: s.timeframe,
           narration: s.narration || '',
@@ -484,7 +479,7 @@ export default function DashboardClient({ workspace, initialPosts }: DashboardCl
         industry: currentWorkspace.industry,
         theme: cardTheme,
         ttsAudios: ttsAudios,
-        cardSlides: selectedPost.card_slides,
+        cardSlides: (selectedPost.card_slides || []).slice(0, cardCount),
         hookTitle: selectedPost.card_slides?.[0]?.title || selectedPost.topic,
         valueLine: currentWorkspace.value_proposition,
         onProgress: (prog) => {
@@ -720,9 +715,9 @@ export default function DashboardClient({ workspace, initialPosts }: DashboardCl
       `[버전 2] AI 번역투 가득한 글은 이제 그만 쓰세요. 블로그가 저품질로 떨어집니다!`,
       `[버전 3] 매출을 2배 높여주는 담백하고 세련된 마케팅 기획의 핵심 비밀 3가지.`
     ];
-    const scenes = post.short_script?.scenes || [
+    const scenes = (post.short_script?.scenes || [
       { timeframe: '0~3초', narration: post.short_script?.narration || '', subtitle: post.topic, visual: post.short_script?.visual_direction || '' }
-    ];
+    ]).slice(0, 4);
     const caption = post.short_script?.caption || `${post.topic}\n\n바쁜 소상공인과 1인 창업자를 위한 자율 마케팅 해결책! 지금 바로 경험해 보세요.`;
     const hashtags = (post.short_script?.hashtags || []).join(' ');
 
@@ -989,7 +984,7 @@ export default function DashboardClient({ workspace, initialPosts }: DashboardCl
                       <div className="font-semibold text-slate-900 truncate text-xs">{post.topic}</div>
                       <div className="flex gap-2">
                         <span className="text-[9px] bg-slate-100 text-slate-500 border border-slate-200 px-1.5 py-0.2 rounded font-medium">
-                          {post.tone_type}
+                          카드·숏폼 {post.tone_type}
                         </span>
                         <span className="text-[9px] text-indigo-600 font-mono">
                           /{post.slug}
@@ -1022,10 +1017,16 @@ export default function DashboardClient({ workspace, initialPosts }: DashboardCl
                       ) : post.status === 'pending' ? (
                         <span className="text-slate-500 bg-slate-100 border border-slate-200 px-1.5 py-0.5 rounded text-[10px] font-medium">생성 대기</span>
                       ) : (post.status === 'scheduled' || post.status === 'published' || post.status === 'drafted' || post.status === 'media_ready') && post.critic_score && post.critic_score >= 1 ? (
-                        post.revision_count > 0 ? (
-                          <span className="text-amber-600 bg-amber-50 border border-amber-100/50 px-1.5 py-0.5 rounded text-[10px] font-medium">{post.revision_count}회 수정 통과</span>
+                        (post.critic_score || 0) >= 80 && !/\[문체 경고\]|\[분량 경고\]|분량 부족/.test(post.critic_feedback || '') ? (
+                          post.revision_count > 0 ? (
+                            <span className="text-amber-600 bg-amber-50 border border-amber-100/50 px-1.5 py-0.5 rounded text-[10px] font-medium">{post.revision_count}회 수정 통과</span>
+                          ) : (
+                            <span className="text-indigo-600 bg-indigo-50 border border-indigo-100/50 px-1.5 py-0.5 rounded text-[10px] font-medium">초안 통과</span>
+                          )
                         ) : (
-                          <span className="text-indigo-600 bg-indigo-50 border border-indigo-100/50 px-1.5 py-0.5 rounded text-[10px] font-medium">초안 통과</span>
+                          <span className="text-rose-600 bg-rose-50 border border-rose-100 px-1.5 py-0.5 rounded text-[10px] font-medium">
+                            {post.revision_count > 0 ? `${post.revision_count}회 수정 후 미달` : '검수 미달'}
+                          </span>
                         )
                       ) : (
                         <span className="text-slate-400">-</span>
@@ -1207,7 +1208,17 @@ export default function DashboardClient({ workspace, initialPosts }: DashboardCl
                     />
                   </div>
 
-                  {selectedPost.critic_feedback?.includes('[문체 경고]') && (
+                  {(selectedPost.critic_feedback?.includes('[분량 경고]') || selectedPost.critic_feedback?.includes('분량 부족')) && (
+                    <p className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 leading-relaxed">
+                      재작성 후에도 원고 분량이 기준에 미달합니다. 블로그·카페 글자 수를 한 번 더 확인해 주세요.
+                    </p>
+                  )}
+                  {selectedPost.critic_feedback?.includes('[문체 경고]') && !selectedPost.critic_feedback?.includes('분량 부족') && (
+                    <p className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 leading-relaxed">
+                      재작성 후에도 금지 문체가 남아 있습니다. 본문을 한 번 더 확인해 주세요.
+                    </p>
+                  )}
+                  {selectedPost.critic_feedback?.includes('[문체 경고]') && selectedPost.critic_feedback?.includes('분량 부족') && /금지 표현|질문형 도입|플레이스홀더|공식 링크|허위|대가성|프로필 특장점|본문 중간 CTA|카페 원고가 블로그와 동일|가이드 구조/.test(selectedPost.critic_feedback || '') && (
                     <p className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 leading-relaxed">
                       재작성 후에도 금지 문체가 남아 있습니다. 본문을 한 번 더 확인해 주세요.
                     </p>
@@ -1256,7 +1267,17 @@ export default function DashboardClient({ workspace, initialPosts }: DashboardCl
                     />
                   </div>
 
-                  {selectedPost.critic_feedback?.includes('[문체 경고]') && (
+                  {(selectedPost.critic_feedback?.includes('[분량 경고]') || selectedPost.critic_feedback?.includes('분량 부족')) && (
+                    <p className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 leading-relaxed">
+                      재작성 후에도 원고 분량이 기준에 미달합니다. 블로그·카페 글자 수를 한 번 더 확인해 주세요.
+                    </p>
+                  )}
+                  {selectedPost.critic_feedback?.includes('[문체 경고]') && !selectedPost.critic_feedback?.includes('분량 부족') && (
+                    <p className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 leading-relaxed">
+                      재작성 후에도 금지 문체가 남아 있습니다. 본문을 한 번 더 확인해 주세요.
+                    </p>
+                  )}
+                  {selectedPost.critic_feedback?.includes('[문체 경고]') && selectedPost.critic_feedback?.includes('분량 부족') && /금지 표현|질문형 도입|플레이스홀더|공식 링크|허위|대가성|프로필 특장점|본문 중간 CTA|카페 원고가 블로그와 동일|가이드 구조/.test(selectedPost.critic_feedback || '') && (
                     <p className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 leading-relaxed">
                       재작성 후에도 금지 문체가 남아 있습니다. 본문을 한 번 더 확인해 주세요.
                     </p>
@@ -1702,7 +1723,7 @@ export default function DashboardClient({ workspace, initialPosts }: DashboardCl
                       <div className="divide-y divide-slate-100 bg-white">
                         {(selectedPost.short_script?.scenes || [
                           { timeframe: '0~3초', narration: selectedPost.short_script?.narration || '기본 숏폼 내레이션 대사입니다.', subtitle: selectedPost.topic, visual: selectedPost.short_script?.visual_direction || '전체 비디오 연출 총괄 가이드라인' }
-                        ]).map((scene, idx) => (
+                        ]).slice(0, 4).map((scene, idx) => (
                           <div key={idx} className="p-2.5 flex items-start text-[11px] leading-relaxed">
                             <div className="w-16 shrink-0 font-bold text-indigo-600 tabular-nums">{scene.timeframe}</div>
                             <div className="flex-1 px-2 text-slate-700 font-medium">{scene.narration}</div>

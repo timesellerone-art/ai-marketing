@@ -6,7 +6,7 @@ import type { Workspace, MarketingPost, CardSlide } from '../../../../lib/market
 import { resolveIndustryCta } from '../../../../lib/marketing/industryCta';
 import { finalizeBlogBody, isSponsorshipExplicitlyTrue } from '../../../../lib/agents/blogPipeline';
 import { visibleCardImageUrls } from '../../../../lib/media/cardDisplay';
-import { resolvePublicUrl, stripPlaceholderUrls } from '../../../../lib/media/placeholderUrl';
+import { publicGuideSnippet, resolvePublicUrl, stripPlaceholderUrls } from '../../../../lib/media/placeholderUrl';
 
 interface PageProps {
   params: Promise<{
@@ -170,7 +170,7 @@ function MarkdownBody({
         type: 'h2',
         text: trimmed.substring(2),
         element: (
-          <h2 key={`h1-${idx}`} className="text-3xl font-extrabold text-slate-900 mt-10 mb-4 tracking-tight border-b pb-2">
+          <h2 key={`h1-${idx}`} className="text-3xl font-extrabold text-slate-900 mt-10 mb-4 tracking-tight border-b pb-2 break-keep [overflow-wrap:normal]">
             {parseInlineMarkdown(trimmed.substring(2))}
           </h2>
         )
@@ -181,7 +181,7 @@ function MarkdownBody({
         type: 'h3',
         text: trimmed.substring(3),
         element: (
-          <h3 key={`h2-${idx}`} className="text-2xl font-bold text-slate-900 mt-8 mb-4 tracking-tight">
+          <h3 key={`h2-${idx}`} className="text-2xl font-bold text-slate-900 mt-8 mb-4 tracking-tight break-keep [overflow-wrap:normal]">
             {parseInlineMarkdown(trimmed.substring(3))}
           </h3>
         )
@@ -192,7 +192,7 @@ function MarkdownBody({
         type: 'h4',
         text: trimmed.substring(4),
         element: (
-          <h4 key={`h3-${idx}`} className="text-xl font-bold text-slate-900 mt-6 mb-3 tracking-tight">
+          <h4 key={`h3-${idx}`} className="text-xl font-bold text-slate-900 mt-6 mb-3 tracking-tight break-keep [overflow-wrap:normal]">
             {parseInlineMarkdown(trimmed.substring(4))}
           </h4>
         )
@@ -253,8 +253,9 @@ function MarkdownBody({
 
   flushList('list-end');
 
-  // 본문 중간·하단 카드 삽입은 하지 않고, 하단 CTA 배너만 남깁니다.
-  const middleCardIndexes: number[] = [];
+  const middleCardIndexes: number[] = (cardImages || [])
+    .map((_, idx) => idx)
+    .filter((idx) => idx > 0);
 
   // 카드뉴스를 배치할 수 있는 유효한 문단들의 블록 인덱스 목록 수집
   const validBlockIndexes = blocks
@@ -443,7 +444,7 @@ export default async function GuidePostPage({ params }: PageProps) {
     '@context': 'https://schema.org',
     '@type': 'Article',
     'headline': castPost.seo_title || castPost.topic,
-    'description': castPost.seo_content?.substring(0, 150).replace(/\n/g, ' ') || '',
+    'description': publicGuideSnippet(castPost.seo_content, 150),
     'image': visibleCards,
     'datePublished': castPost.created_at,
     'dateModified': castPost.created_at,
@@ -491,7 +492,7 @@ export default async function GuidePostPage({ params }: PageProps) {
             ))}
           </div>
 
-          <h1 className="text-3xl sm:text-4xl font-extrabold text-slate-900 tracking-tight leading-tight mb-6 break-keep">
+          <h1 className="text-3xl sm:text-4xl font-extrabold text-slate-900 tracking-tight leading-tight mb-6 break-keep text-balance [overflow-wrap:normal]">
             {castPost.seo_title}
           </h1>
 
@@ -569,7 +570,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   if (!post) return {};
 
   const title = `${post.seo_title} - ${workspace.name} 가이드`;
-  const description = post.seo_content?.substring(0, 150).replace(/\n/g, ' ') || '';
+  const description = publicGuideSnippet(post.seo_content, 150);
   const images = post.card_image_urls && post.card_image_urls.length > 0 ? [post.card_image_urls[0]] : [];
 
   return {

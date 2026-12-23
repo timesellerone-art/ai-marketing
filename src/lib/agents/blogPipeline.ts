@@ -7,6 +7,7 @@ import { resolveIndustryFamily } from './styleGuards';
 import { resolvePublicUrl, stripPlaceholderUrls, textHasPlaceholderUrl } from '../media/placeholderUrl';
 
 export const BLOG_STYLE_WARNING_MARK = '[문체 경고]';
+export const BLOG_LENGTH_WARNING_MARK = '[분량 경고]';
 
 /** 생성 결과에 남으면 1회 재작성하는 금지 표현 */
 export const BLOG_REWRITE_BANS = [
@@ -391,13 +392,54 @@ function guidePadSections(params: {
   ];
 }
 
+const GUIDE_FILLER_SENTENCES = [
+  '방문 전에는 안내된 운영 시간과 위치를 한 번 더 확인하면 이동과 문의가 수월합니다.',
+  '궁금한 점은 공식 안내에 나온 문의 방법으로 먼저 확인하는 편이 좋습니다.',
+  '처음 방문이라면 확인할 항목을 짧게 메모해 두면 상담 순서가 분명해집니다.',
+  '안내에 없는 효과, 가격, 후기는 단정하지 않고 확인된 정보만 기준으로 보면 됩니다.',
+  '위치와 접근 방법은 방문 당일보다 미리 확인해 두는 편이 안전합니다.',
+  '예약이나 문의가 필요하면 안내된 방법으로 운영 시간 안에 확인하면 됩니다.',
+  '상담 전에는 현재 궁금한 점과 방문 목적을 한두 문장으로 정리해 두면 설명이 수월합니다.',
+  '안내 페이지에 나온 주소와 문의 수단이 서로 같은지 방문 전에 맞춰 보면 됩니다.',
+  '운영 요일이 달라질 수 있으니 출발 전에 당일 운영 여부만 다시 확인하면 됩니다.',
+  '처음 방문하는 동선이 낯설다면 안내된 위치 기준으로 이동 방법을 미리 정해 두면 됩니다.',
+  '문의가 필요한 내용은 방문 당일보다 안내된 시간에 먼저 확인하는 편이 안전합니다.',
+  '확인되지 않은 정보는 단정하지 말고, 공식 안내에 적힌 항목만 기준으로 준비하면 됩니다.',
+  '방문 전에 확인할 항목을 체크해 두면 현장에서 빠뜨리는 질문이 줄어듭니다. 안내된 위치, 운영 시간, 예약·문의 방법만 먼저 맞춰 보고 출발하면 됩니다.',
+  '상담에서는 현재 궁금한 점과 방문 목적을 짧게 말하는 순서가 기본입니다. 안내에 없는 결과를 미리 단정하기보다, 확인된 절차와 준비물만 기준으로 보면 됩니다.',
+  '처음 방문이라면 이동 시간과 문의 가능 시간을 함께 적어 두는 편이 좋습니다. 운영 시간이 요일마다 다를 수 있으니 출발 전에 한 번 더 확인하면 됩니다.',
+  '안내에 나온 주소와 실제 이동 경로가 다를 수 있으니, 방문 전에 위치와 접근 방법을 공식 안내 기준으로 다시 맞춰 보면 됩니다.',
+];
+
+function stripGuideFillers(text: string): string {
+  let next = text || '';
+  for (const sentence of GUIDE_FILLER_SENTENCES) {
+    next = next.split(sentence).join('');
+  }
+  return next.replace(/\n{3,}/g, '\n\n').trim();
+}
+
+function expandGuideFromProfile(body: string, valueProposition?: string | null): string {
+  const profile = (valueProposition || '').replace(/\s+/g, ' ').trim();
+  if (!profile || countCharsNoSpace(body) >= GUIDE_MIN_CHARS) return body;
+  const sentences = profile
+    .split(/(?<=[.!?。]|다\.|요\.|니다\.)\s+/)
+    .map((sentence) => sentence.trim())
+    .filter((sentence) => sentence.length >= 8)
+    .slice(0, 4);
+  if (sentences.length === 0) return body;
+  const block = `## 확인된 안내\n${sentences.join('\n')}`;
+  if (body.includes('## 확인된 안내')) return body;
+  return `${body}\n\n${block}`.trim();
+}
+
 export function ensureGuideMinChars(params: {
   text: string;
   valueProposition?: string | null;
   industry?: string | null;
   targetUrl?: string | null;
 }): string {
-  let body = stripPlaceholderUrls(params.text || '').trim();
+  let body = stripGuideFillers(stripPlaceholderUrls(params.text || '').trim());
   if (countCharsNoSpace(body) >= GUIDE_MIN_CHARS && detectGuideStructure(body).length === 0) {
     return body;
   }
@@ -424,28 +466,7 @@ export function ensureGuideMinChars(params: {
     }
   }
 
-  const fillers = [
-    '방문 전에는 안내된 운영 시간과 위치를 한 번 더 확인하면 이동과 문의가 수월합니다.',
-    '궁금한 점은 공식 안내에 나온 문의 방법으로 먼저 확인하는 편이 좋습니다.',
-    '처음 방문이라면 확인할 항목을 짧게 메모해 두면 상담 순서가 분명해집니다.',
-    '안내에 없는 효과, 가격, 후기는 단정하지 않고 확인된 정보만 기준으로 보면 됩니다.',
-    '위치와 접근 방법은 방문 당일보다 미리 확인해 두는 편이 안전합니다.',
-    '예약이나 문의가 필요하면 안내된 방법으로 운영 시간 안에 확인하면 됩니다.',
-    '상담 전에는 현재 궁금한 점과 방문 목적을 한두 문장으로 정리해 두면 설명이 수월합니다.',
-    '안내 페이지에 나온 주소와 문의 수단이 서로 같은지 방문 전에 맞춰 보면 됩니다.',
-    '운영 요일이 달라질 수 있으니 출발 전에 당일 운영 여부만 다시 확인하면 됩니다.',
-    '처음 방문하는 동선이 낯설다면 안내된 위치 기준으로 이동 방법을 미리 정해 두면 됩니다.',
-    '문의가 필요한 내용은 방문 당일보다 안내된 시간에 먼저 확인하는 편이 안전합니다.',
-    '확인되지 않은 정보는 단정하지 말고, 공식 안내에 적힌 항목만 기준으로 준비하면 됩니다.',
-    '방문 전에 확인할 항목을 체크해 두면 현장에서 빠뜨리는 질문이 줄어듭니다. 안내된 위치, 운영 시간, 예약·문의 방법만 먼저 맞춰 보고 출발하면 됩니다.',
-    '상담에서는 현재 궁금한 점과 방문 목적을 짧게 말하는 순서가 기본입니다. 안내에 없는 결과를 미리 단정하기보다, 확인된 절차와 준비물만 기준으로 보면 됩니다.',
-    '처음 방문이라면 이동 시간과 문의 가능 시간을 함께 적어 두는 편이 좋습니다. 운영 시간이 요일마다 다를 수 있으니 출발 전에 한 번 더 확인하면 됩니다.',
-    '안내에 나온 주소와 실제 이동 경로가 다를 수 있으니, 방문 전에 위치와 접근 방법을 공식 안내 기준으로 다시 맞춰 보면 됩니다.',
-  ];
-  for (const sentence of fillers) {
-    if (countCharsNoSpace(body) >= GUIDE_MIN_CHARS) break;
-    if (!body.includes(sentence)) body = `${body}\n\n${sentence}`.trim();
-  }
+  body = expandGuideFromProfile(body, params.valueProposition);
 
   const publicUrl = resolvePublicUrl(params.targetUrl);
   body = stripPlaceholderUrls(body);
@@ -676,6 +697,38 @@ JSON만 반환하십시오.
 `;
 }
 
+function reasonIsLength(reason: string): boolean {
+  return /분량/.test(reason);
+}
+
 export function blogStyleWarning(report: BlogStyleReport): string {
-  return `${BLOG_STYLE_WARNING_MARK} 재작성 후에도 문체 검사가 남았습니다.\n${formatBlogStyleReport(report)}`;
+  const lengthIssues = report.issues
+    .map((issue) => ({
+      field: issue.field,
+      reasons: issue.reasons.filter(reasonIsLength),
+    }))
+    .filter((issue) => issue.reasons.length > 0);
+  const styleIssues = report.issues
+    .map((issue) => ({
+      field: issue.field,
+      reasons: issue.reasons.filter((reason) => !reasonIsLength(reason)),
+    }))
+    .filter((issue) => issue.reasons.length > 0);
+
+  const parts: string[] = [];
+  if (lengthIssues.length) {
+    parts.push(
+      `${BLOG_LENGTH_WARNING_MARK} 재작성 후에도 원고 분량이 기준에 미달합니다.\n${lengthIssues
+        .map((issue) => `- ${issue.field}: ${issue.reasons.join(' / ')}`)
+        .join('\n')}`
+    );
+  }
+  if (styleIssues.length) {
+    parts.push(
+      `${BLOG_STYLE_WARNING_MARK} 재작성 후에도 문체 검사가 남았습니다.\n${styleIssues
+        .map((issue) => `- ${issue.field}: ${issue.reasons.join(' / ')}`)
+        .join('\n')}`
+    );
+  }
+  return parts.join('\n') || `${BLOG_STYLE_WARNING_MARK} 재작성 후에도 문체 검사가 남았습니다.\n${formatBlogStyleReport(report)}`;
 }

@@ -8,6 +8,7 @@ import { runPublishOrchestrator } from '../../lib/publishers/publishOrchestrator
 import { uploadUserImages } from '../../lib/media/storageUploader';
 import { generatePhotorealDataUrls } from '../../lib/media/magazineBackgrounds';
 import { isUserUploadedImageUrl } from '../../lib/media/sceneImageFallbacks';
+import { resolvePublicUrl } from '../../lib/media/placeholderUrl';
 import type { Workspace, MarketingPost } from '../../lib/marketing/types';
 import fs from 'fs';
 import path from 'path';
@@ -1023,7 +1024,7 @@ export async function askConsultant(
 - **브랜드명:** ${workspaceContext.name}
 - **업종 및 분야:** ${workspaceContext.industry}
 - **핵심 타겟층:** ${workspaceContext.target_audience}
-- **랜딩페이지 주소:** ${workspaceContext.target_url}
+- **랜딩페이지 주소:** ${resolvePublicUrl(workspaceContext.target_url) || '(없음)'}
 - **가치 제안 및 소구점:** ${workspaceContext.value_proposition}
 - **설정된 비공개 금칙어:** [${(workspaceContext.forbidden_words || []).join(', ')}]
 - **현재 구독 요금제:** [${workspaceContext.plan_tier === 'free_trial' ? '무료 체험판 (Free Trial)' : workspaceContext.plan_tier.toUpperCase()}] 플랜 (총 크레딧: ${workspaceContext.monthly_credits}회 중 ${workspaceContext.used_credits}회 소모)

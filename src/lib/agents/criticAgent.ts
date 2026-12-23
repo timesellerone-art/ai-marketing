@@ -11,7 +11,7 @@ import {
   applySponsorshipDisclosure,
 } from './blogPipeline';
 import { unpackNaverChannels } from './naverChannels';
-import { textHasPlaceholderUrl } from '../media/placeholderUrl';
+import { resolvePublicUrl, textHasPlaceholderUrl } from '../media/placeholderUrl';
 
 /**
  * 비평가 검수 에이전트 3 (Critic)
@@ -109,7 +109,7 @@ export async function runCriticAgent(
     seoContent,
     naverContent,
     cafeContent,
-    targetUrl: workspace.target_url,
+    targetUrl: resolvePublicUrl(workspace.target_url),
     sponsored,
     industry: workspace.industry,
     valueProposition: workspace.value_proposition,

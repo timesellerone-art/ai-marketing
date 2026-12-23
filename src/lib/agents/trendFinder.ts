@@ -2,6 +2,7 @@ import { GoogleGenAI } from '@google/genai';
 import { supabaseAdmin } from '../supabase/admin';
 import { TrendFinderGeminiSchema } from '../marketing/types';
 import type { TrendFinderOutput, MarketingPost } from '../marketing/types';
+import { resolvePublicUrl } from '../media/placeholderUrl';
 
 /**
  * 트렌드 발굴 에이전트 1 (Trend Finder)
@@ -85,7 +86,7 @@ export async function runTrendFinder(
 """
 ${workspace.value_proposition}
 """
-- 홍보 대상 사이트: ${workspace.target_url}
+- 홍보 대상 사이트: ${resolvePublicUrl(workspace.target_url) || '(없음)'}
 - 배제해야 할 금칙어 목록: [${(workspace.forbidden_words || []).join(', ')}]
 
 ### 최근 발행된 30개 홍보 콘텐츠 주제 목록 (중복 절대 금지)

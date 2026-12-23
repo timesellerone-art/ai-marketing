@@ -137,7 +137,7 @@ export async function generateCardNewsImages(
             title: safeTitle,
             description: safeDescription,
             evidence,
-            indexLabel: String(i).padStart(2, '0'),
+            indexLabel: String(i + 1).padStart(2, '0'),
             mood,
           });
 
@@ -180,7 +180,7 @@ export async function generateCardNewsImages(
               title: safeTitle,
               description: safeDescription,
               evidence,
-              indexLabel: String(i).padStart(2, '0'),
+              indexLabel: String(i + 1).padStart(2, '0'),
               mood,
             });
       const retryResponse = new ImageResponse(retryJsx, responseOptions);
@@ -249,7 +249,7 @@ function renderCoverCard(params: {
             flexDirection: 'column',
             flex: 1,
             border: `1px solid ${mood.frame}`,
-            padding: '56px 52px 48px',
+            padding: '48px 48px 40px',
           }}
         >
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -268,16 +268,16 @@ function renderCoverCard(params: {
             </div>
             <div style={{ display: 'flex', color: mood.coverMuted, fontSize: 20, fontWeight: 400 }}>01 / 04</div>
           </div>
-          <div style={{ display: 'flex', width: 88, height: 2, backgroundColor: mood.frame, marginTop: 72, marginBottom: 36 }} />
+          <div style={{ display: 'flex', width: 88, height: 2, backgroundColor: mood.frame, marginTop: 40, marginBottom: 28 }} />
           <div style={{ display: 'flex', flexDirection: 'column' }}>
             {titleLines.map((line, lineIdx) => (
               <div
                 key={`cover-line-${lineIdx}`}
                 style={{
                   display: 'flex',
-                  fontSize: 68,
+                  fontSize: 60,
                   fontWeight: 800,
-                  lineHeight: 1.18,
+                  lineHeight: 1.2,
                   color: mood.coverText,
                   wordBreak: 'keep-all',
                 }}
@@ -289,8 +289,8 @@ function renderCoverCard(params: {
           <div
             style={{
               display: 'flex',
-              marginTop: 28,
-              fontSize: 28,
+              marginTop: 24,
+              fontSize: 30,
               fontWeight: 400,
               lineHeight: 1.5,
               color: mood.coverMuted,
@@ -298,6 +298,20 @@ function renderCoverCard(params: {
             }}
           >
             {description}
+          </div>
+          <div
+            style={{
+              display: 'flex',
+              flexDirection: 'column',
+              marginTop: 36,
+              padding: '28px 28px',
+              border: `1px solid ${mood.frame}`,
+            }}
+          >
+            <div style={{ display: 'flex', fontSize: 20, fontWeight: 600, color: mood.frame, marginBottom: 10 }}>방문 전 핵심</div>
+            <div style={{ display: 'flex', fontSize: 26, fontWeight: 600, lineHeight: 1.45, color: mood.coverText, wordBreak: 'keep-all' }}>
+              {evidence || location || '운영 시간과 위치를 방문 전에 확인하세요.'}
+            </div>
           </div>
           <div style={{ display: 'flex', flex: 1 }} />
           <div style={{ display: 'flex', width: '100%', height: 1, backgroundColor: 'rgba(255,255,255,0.18)', marginBottom: 24 }} />
@@ -399,15 +413,15 @@ function renderInfoCard(params: {
   const items = parseInfoBlocks(title, description);
   return editorialShell(
     mood,
-    <div style={{ display: 'flex', flexDirection: 'column', height: '100%', padding: '72px 64px 64px' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 28 }}>
+    <div style={{ display: 'flex', flexDirection: 'column', height: '100%', padding: '64px 56px 56px' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 22 }}>
         <div style={{ display: 'flex', fontSize: 22, fontWeight: 600, color: mood.muted }}>{brandName}</div>
         <div style={{ display: 'flex', fontSize: 22, fontWeight: 800, color: mood.point }}>{indexLabel}</div>
       </div>
-      <div style={{ display: 'flex', fontSize: 44, fontWeight: 800, lineHeight: 1.22, color: mood.text, marginBottom: 28, wordBreak: 'keep-all' }}>
+      <div style={{ display: 'flex', fontSize: 42, fontWeight: 800, lineHeight: 1.22, color: mood.text, marginBottom: 24, wordBreak: 'keep-all' }}>
         {title}
       </div>
-      <div style={{ display: 'flex', flexDirection: 'column', width: '100%' }}>
+      <div style={{ display: 'flex', flexDirection: 'column', width: '100%', flex: 1 }}>
         {items.map((item, idx) => (
           <div
             key={`info-${idx}`}
@@ -418,8 +432,9 @@ function renderInfoCard(params: {
               backgroundColor: mood.card,
               border: `1px solid ${mood.line}`,
               borderRadius: 24,
-              padding: '26px 28px',
+              padding: '24px 26px',
               marginBottom: 16,
+              flex: 1,
             }}
           >
             <div
@@ -450,7 +465,6 @@ function renderInfoCard(params: {
           </div>
         ))}
       </div>
-      <div style={{ display: 'flex', flex: 1 }} />
       <div
         style={{
           display: 'flex',
@@ -461,6 +475,7 @@ function renderInfoCard(params: {
           padding: '20px 24px',
           fontSize: 22,
           fontWeight: 600,
+          marginTop: 8,
         }}
       >
         {evidence || '방문 전에 확인할 핵심만 정리했습니다.'}
@@ -481,8 +496,8 @@ function tableRow(label: string, value: string, mood: GenreMood, last = false): 
         paddingBottom: 18,
       }}
     >
-      <div style={{ display: 'flex', width: 220, fontSize: 22, fontWeight: 600, color: mood.muted }}>{label}</div>
-      <div style={{ display: 'flex', flex: 1, fontSize: 24, fontWeight: 600, color: mood.text, wordBreak: 'keep-all' }}>{value}</div>
+      <div style={{ display: 'flex', width: 200, fontSize: 22, fontWeight: 600, color: mood.muted }}>{label}</div>
+      <div style={{ display: 'flex', flex: 1, fontSize: 24, fontWeight: 600, lineHeight: 1.4, color: mood.text, wordBreak: 'keep-all' }}>{value}</div>
     </div>
   );
 }
@@ -501,12 +516,12 @@ function renderGuideCard(params: {
   const guide = extractGuideRows(valueProposition, evidence, brandName);
   return editorialShell(
     mood,
-    <div style={{ display: 'flex', flexDirection: 'column', height: '100%', padding: '72px 64px 64px' }}>
-      <div style={{ display: 'flex', fontSize: 22, fontWeight: 600, color: mood.muted, marginBottom: 18 }}>{brandName}</div>
-      <div style={{ display: 'flex', fontSize: 44, fontWeight: 800, lineHeight: 1.22, color: mood.text, marginBottom: 12, wordBreak: 'keep-all' }}>
+    <div style={{ display: 'flex', flexDirection: 'column', height: '100%', padding: '64px 56px 56px' }}>
+      <div style={{ display: 'flex', fontSize: 22, fontWeight: 600, color: mood.muted, marginBottom: 16 }}>{brandName}</div>
+      <div style={{ display: 'flex', fontSize: 42, fontWeight: 800, lineHeight: 1.22, color: mood.text, marginBottom: 12, wordBreak: 'keep-all' }}>
         {title || '운영 안내'}
       </div>
-      <div style={{ display: 'flex', fontSize: 24, fontWeight: 400, lineHeight: 1.45, color: mood.muted, marginBottom: 28, wordBreak: 'keep-all' }}>
+      <div style={{ display: 'flex', fontSize: 24, fontWeight: 400, lineHeight: 1.45, color: mood.muted, marginBottom: 24, wordBreak: 'keep-all' }}>
         {description}
       </div>
       <div
@@ -514,11 +529,12 @@ function renderGuideCard(params: {
           display: 'flex',
           flexDirection: 'column',
           width: '100%',
+          flex: 1,
           backgroundColor: mood.card,
           border: `1px solid ${mood.line}`,
           borderRadius: 24,
-          padding: '8px 28px',
-          marginBottom: 28,
+          padding: '12px 28px',
+          marginBottom: 24,
         }}
       >
         {tableRow('매장명', brandName, mood)}
@@ -526,7 +542,6 @@ function renderGuideCard(params: {
         {guide.hours.map((row, idx) => tableRow(idx === 0 ? '진료·운영' : row.label, row.value, mood))}
         {tableRow('예약·문의', guide.reservation, mood, true)}
       </div>
-      <div style={{ display: 'flex', flex: 1 }} />
       <div
         style={{
           display: 'flex',

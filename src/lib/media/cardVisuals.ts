@@ -156,30 +156,76 @@ function looksLikeFragment(text: string): boolean {
   return /^(초진|맞춤|확인|진행|안내)\s/.test(clean) && clean.length <= 12;
 }
 
-export function parseInfoBlocks(title: string, description: string): InfoBlock[] {
-  const source = `${description || ''}\n${title || ''}`;
-  const piped = source
+function peelTrailingTitle(body: string): { body: string; nextTitle: string } | null {
+  const match = body.match(/^(.*\S)\s+([가-힣A-Za-z0-9·]{2,12})$/);
+  if (!match || match[1].length < 6) return null;
+  return { body: match[1], nextTitle: match[2] };
+}
+
+function parsePipedBlocks(source: string): InfoBlock[] {
+  const blocks: InfoBlock[] = [];
+  const lines = (source || '')
     .split(/\n+/)
     .map((line) => line.replace(/^\s*(?:\d+[\.\)]\s*|[-–•]\s*)/, '').trim())
-    .filter(Boolean)
-    .map((line) => {
-      const parts = line.split('|').map((part) => cleanLine(part));
-      if (parts.length >= 2 && parts[0] && parts[1]) {
-        return { title: parts[0].slice(0, 18), body: parts.slice(1).join(' ') };
-      }
-      const dashed = line.split(/\s+[—–-]\s+/);
-      if (dashed.length >= 2 && dashed[0].length <= 18) {
-        return { title: cleanLine(dashed[0]), body: cleanLine(dashed.slice(1).join(' ')) };
-      }
-      return null;
-    })
-    .filter((item): item is InfoBlock => Boolean(item && item.title && item.body));
+    .filter(Boolean);
 
+  for (const line of lines) {
+    if (line.includes('|')) {
+      const parts = line.split('|').map((part) => cleanLine(part)).filter(Boolean);
+      let cursor = 0;
+      while (cursor < parts.length - 1) {
+        const blockTitle = parts[cursor].slice(0, 18);
+        let body = parts[cursor + 1];
+        let nextTitle = '';
+        if (cursor + 2 < parts.length) {
+          const peeled = peelTrailingTitle(body);
+          if (peeled) {
+            body = peeled.body;
+            nextTitle = peeled.nextTitle;
+          }
+        }
+        if (blockTitle && body) blocks.push({ title: blockTitle, body });
+        if (nextTitle) {
+          parts[cursor + 1] = nextTitle;
+          cursor += 1;
+        } else {
+          cursor += 2;
+        }
+      }
+      continue;
+    }
+
+    const dashed = line.split(/\s+[—–-]\s+/);
+    if (dashed.length >= 2 && dashed[0].length <= 18) {
+      blocks.push({ title: cleanLine(dashed[0]), body: cleanLine(dashed.slice(1).join(' ')) });
+    }
+  }
+
+  return blocks.filter((item) => item.title && item.body);
+}
+
+export function parseInfoBlocks(title: string, description: string): InfoBlock[] {
+  const piped = parsePipedBlocks(`${description || ''}\n${title || ''}`);
   if (piped.length >= 2) return piped.slice(0, 3);
+  if (piped.length === 1) {
+    const sentences = (description || '')
+      .split(/(?<=[.!?。]|다\.|요\.|니다\.)\s+|\n+/)
+      .map((part) => cleanLine(part.replace(/\|/g, ' ')))
+      .filter((part) => part.length >= 8 && !looksLikeFragment(part));
+    if (sentences.length >= 2) {
+      return [
+        piped[0],
+        ...sentences.slice(0, 2).map((sentence) => ({
+          title: sentence.slice(0, 16),
+          body: sentence,
+        })),
+      ].slice(0, 3);
+    }
+  }
 
   const sentences = (description || '')
     .split(/(?<=[.!?。]|다\.|요\.|니다\.)\s+|\n+/)
-    .map((part) => cleanLine(part))
+    .map((part) => cleanLine(part.replace(/\|/g, ' ')))
     .filter((part) => part.length >= 8 && !looksLikeFragment(part));
 
   if (sentences.length >= 2) {
@@ -189,15 +235,24 @@ export function parseInfoBlocks(title: string, description: string): InfoBlock[]
     }));
   }
 
-  const fallbackBody = cleanLine(description || title) || '방문 전에 확인할 내용을 순서대로 정리했습니다.';
+  const fallbackBody = cleanLine((description || title).replace(/\|/g, ' ')) || '방문 전에 확인할 내용을 순서대로 정리했습니다.';
   return [
     { title: cleanLine(title).slice(0, 18) || '핵심 안내', body: fallbackBody },
-    { title: '확인할 점', body: '프로필에 적힌 운영 정보만 기준으로 안내합니다.' },
+    { title: '확인할 점', body: cleanLine(title) ? `${cleanLine(title)} 관련 안내를 순서대로 확인하면 됩니다.` : '방문 전에 확인할 항목을 순서대로 보면 됩니다.' },
+    { title: '다음 단계', body: '운영 시간과 위치는 마지막 안내 카드에서 확인하면 됩니다.' },
   ];
 }
 
 export function splitEditorialItems(title: string, description: string): string[] {
   return parseInfoBlocks(title, description).map((item) => item.body);
+}
+
+function clipGuideValue(value: string, maxLen = 64): string {
+  const clean = (value || '').replace(/\s+/g, ' ').trim();
+  if (clean.length <= maxLen) return clean;
+  const sliced = clean.slice(0, maxLen);
+  const cut = Math.max(sliced.lastIndexOf(' '), sliced.lastIndexOf(','), sliced.lastIndexOf('·'));
+  return (cut >= 18 ? sliced.slice(0, cut) : sliced).trim();
 }
 
 export function extractGuideRows(
@@ -212,25 +267,17 @@ export function extractGuideRows(
   const source = `${valueProposition || ''} ${evidence || ''}`.replace(/\s+/g, ' ').trim();
   const sentences = source.split(/(?<=[.!?。]|다\.|요\.|니다\.)\s+/).map((s) => s.trim()).filter(Boolean);
   const hourHits = sentences.filter((sentence) => /영업|진료|운영|오픈|마감|휴무|평일|주말|토요일|일요일|야간|오전|오후/.test(sentence));
-  const hours = (hourHits.length > 0 ? hourHits : ['프로필에 적힌 운영 시간만 안내합니다.']).slice(0, 3).map((value, idx) => ({
+  const hours = (hourHits.length > 0 ? hourHits : ['프로필에 적힌 운영 시간만 안내합니다.']).slice(0, 2).map((value, idx) => ({
     label: idx === 0 ? '운영·진료' : `시간 ${idx + 1}`,
-    value: value.length > 42 ? value.slice(0, 42).trim() : value,
+    value: clipGuideValue(value),
   }));
   const locationHit = sentences.find((sentence) => /위치|주소|찾아오|역 |로\d|길 |아산|서울|부산|대구|인천|광주|대전|울산/.test(sentence));
   const brandLocation = (brandName || '').match(/([가-힣]{2,}(?:점|동|구|시|군))/)?.[1] || '';
   const reservationHit = sentences.find((sentence) => /예약|문의|상담|전화|접수/.test(sentence));
   return {
     hours,
-    location: locationHit
-      ? locationHit.length > 42
-        ? locationHit.slice(0, 42).trim()
-        : locationHit
-      : brandLocation || '방문 전 위치 안내를 확인해 주세요.',
-    reservation: reservationHit
-      ? reservationHit.length > 42
-        ? reservationHit.slice(0, 42).trim()
-        : reservationHit
-      : '방문 전 예약·문의 방법을 확인해 주세요.',
+    location: locationHit ? clipGuideValue(locationHit) : brandLocation || '방문 전 위치 안내를 확인해 주세요.',
+    reservation: reservationHit ? clipGuideValue(reservationHit) : '방문 전 예약·문의 방법을 확인해 주세요.',
   };
 }
 

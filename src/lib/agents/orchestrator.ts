@@ -12,7 +12,7 @@ import {
   finalizeBlogBody,
 } from './blogPipeline';
 import { packNaverContent, unpackNaverChannels } from './naverChannels';
-import { stripPlaceholderUrls } from '../media/placeholderUrl';
+import { resolvePublicUrl, stripPlaceholderUrls } from '../media/placeholderUrl';
 
 /**
  * 자율 마케팅 통합 오케스트레이터 (Orchestrator)
@@ -187,7 +187,7 @@ export async function runMarketingOrchestrator(
       seoContent: currentDraft.seo_content,
       naverContent: currentDraft.naver_content,
       cafeContent: currentDraft.naver_cafe_content,
-      targetUrl: profileWorkspace?.target_url,
+      targetUrl: resolvePublicUrl(profileWorkspace?.target_url),
       sponsored,
       industry: profileWorkspace?.industry,
       valueProposition: profileWorkspace?.value_proposition,

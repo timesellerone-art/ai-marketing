@@ -8,8 +8,16 @@ export interface NaverChannelCopy {
   cafeBody: string;
 }
 
+function stripCafeMarker(raw: string): string {
+  return (raw || '')
+    .replace(/\r\n/g, '\n')
+    .replace(CAFE_MARK_PATTERN, '\n')
+    .replace(/\[\[NAVER_CAFE\]\]/g, '')
+    .trim();
+}
+
 function asPlainBlog(blogTitle: string, raw: string): NaverChannelCopy {
-  const blogBody = (raw || '').replace(/\r\n/g, '\n').trim();
+  const blogBody = stripCafeMarker(raw);
   return {
     blogTitle,
     blogBody,
@@ -66,21 +74,30 @@ export function unpackNaverChannels(post?: {
   if (dedicatedBody) {
     return {
       blogTitle,
-      blogBody: packed && parsedCafe ? packed.blogBody : asPlainBlog(blogTitle, raw).blogBody,
+      blogBody: packed ? packed.blogBody : asPlainBlog(blogTitle, raw).blogBody,
       cafeTitle: dedicatedTitle || blogTitle,
       cafeBody: dedicatedBody,
     };
   }
 
-  if (!packed || !parsedCafe) {
+  if (!packed) {
     return asPlainBlog(blogTitle, raw);
+  }
+
+  if (!parsedCafe) {
+    return {
+      blogTitle,
+      blogBody: packed.blogBody,
+      cafeTitle: dedicatedTitle || blogTitle,
+      cafeBody: dedicatedBody,
+    };
   }
 
   return {
     blogTitle,
     blogBody: packed.blogBody,
     cafeTitle: parsedCafe.title || dedicatedTitle || blogTitle,
-    cafeBody: parsedCafe.content || packed.blogBody,
+    cafeBody: parsedCafe.content || dedicatedBody,
   };
 }
 

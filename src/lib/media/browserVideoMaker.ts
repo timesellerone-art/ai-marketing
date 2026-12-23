@@ -35,7 +35,11 @@ export interface VideoMakerOptions {
 }
 
 export async function generateBrowserShortVideo(options: VideoMakerOptions): Promise<Blob> {
-  const { cardImageUrls = [], scenes = [], brandName, theme = 'modern_dark', onProgress, ttsAudios, cardSlides, hookTitle, valueLine, industry } = options;
+  const { brandName, theme = 'modern_dark', onProgress, ttsAudios, hookTitle, valueLine, industry } = options;
+  const cardImageUrls = (options.cardImageUrls || []).filter(Boolean).slice(0, 4);
+  const cardSlides = (options.cardSlides || []).slice(0, 4);
+  const rawScenes = options.scenes || [];
+  const scenes = rawScenes.slice(0, cardImageUrls.length || 4);
 
   console.log('[BROWSER VIDEO MAKER] Initializing client-side short video generation with TTS Sync...', {
     slidesCount: cardImageUrls.length,
@@ -463,14 +467,15 @@ export async function generateBrowserShortVideo(options: VideoMakerOptions): Pro
         syncSceneVideo(loadedVideos, currentSceneIdx, timeInScene);
       }
 
-      // 레이아웃 영역 고정: 상단 배너 / 중앙 카드 / 하단 자막 완전 분리
-      const CARD_SIZE = 900;
-      const CARD_X = (width - CARD_SIZE) / 2;
-      const CARD_Y = 420;
-      const HEAD_Y1 = 210;
-      const HEAD_Y2 = 285;
-      const SUB_Y = 1550;
-      const BRAND_BADGE_Y = 95;
+      // 레이아웃 영역 고정: 상단 배너 / 중앙 4:5 카드 / 하단 자막 완전 분리
+      const CARD_W = 864;
+      const CARD_H = 1080;
+      const CARD_X = (width - CARD_W) / 2;
+      const CARD_Y = 300;
+      const HEAD_Y1 = 148;
+      const HEAD_Y2 = 214;
+      const SUB_Y = 1548;
+      const BRAND_BADGE_Y = 72;
 
       ctx.clearRect(0, 0, width, height);
 
@@ -480,13 +485,11 @@ export async function generateBrowserShortVideo(options: VideoMakerOptions): Pro
       const sceneCopyLines = splitHookHeadline(
         (scene.subtitle || scene.narration || overallTitle).trim()
       );
-      const lastSlideTitle = cardSlides?.[scenes.length - 1]?.title || '';
+      const lastSlideTitle = cardSlides?.[Math.max(0, (cardSlides?.length || 1) - 1)]?.title || '';
       const lastCopyLines = splitHookHeadline(
         lastSceneHeadline(scene, brandName, valueLine, lastSlideTitle)
       );
 
-      const blurSrc = videoEl || image;
-      const editorialOnly = !videoEl && !image;
       if (fullBleed && (videoEl || image)) {
         ctx.save();
         const kenScale = videoEl ? 1.02 : 1.0 + progressInScene * 0.10;
@@ -496,16 +499,11 @@ export async function generateBrowserShortVideo(options: VideoMakerOptions): Pro
         const cropAlign = !videoEl && isUserUploadedImageUrl(scenes[currentSceneIdx]?.imageUrl) ? 'center' : 'lower';
         drawMediaCover(ctx, (videoEl || image) as CanvasImageSource, 0, 0, width, height, cropAlign);
         ctx.restore();
-      } else if (blurSrc) {
-        ctx.save();
-        ctx.filter = 'blur(28px) brightness(0.45)';
-        drawMediaCover(ctx, blurSrc, width / 2, height / 2, width * 1.12, height * 1.12, isLastScene ? 'bottom' : 'center');
-        ctx.restore();
       } else {
         drawEditorialStill(ctx, width, height, industry);
       }
 
-      if (!editorialOnly) {
+      if (fullBleed) {
         const overlayGrad = ctx.createLinearGradient(0, 0, 0, height);
         overlayGrad.addColorStop(0, 'rgba(0, 0, 0, 0.55)');
         overlayGrad.addColorStop(0.18, 'rgba(0, 0, 0, 0.15)');
@@ -516,41 +514,41 @@ export async function generateBrowserShortVideo(options: VideoMakerOptions): Pro
         ctx.fillRect(0, 0, width, height);
       }
 
-      // ── 2층: 풀블리드가 아니면 중앙 카드 (마지막 장은 하단 CTA가 잘리지 않게 bottom 정렬) ──
-      if (!fullBleed) {
+      // ── 2층: 풀블리드가 아니면 중앙 4:5 카드. 이미지가 없으면 빈 박스를 그리지 않습니다. ──
+      if (!fullBleed && (videoEl || image)) {
         ctx.save();
         ctx.shadowColor = 'rgba(0, 0, 0, 0.55)';
         ctx.shadowBlur = 48;
         ctx.shadowOffsetY = 18;
         ctx.fillStyle = '#0B1120';
-        drawRoundRect(ctx, CARD_X, CARD_Y, CARD_SIZE, CARD_SIZE, 32);
+        drawRoundRect(ctx, CARD_X, CARD_Y, CARD_W, CARD_H, 32);
         ctx.fill();
         ctx.restore();
 
         ctx.save();
         ctx.beginPath();
-        drawRoundRect(ctx, CARD_X, CARD_Y, CARD_SIZE, CARD_SIZE, 32);
+        drawRoundRect(ctx, CARD_X, CARD_Y, CARD_W, CARD_H, 32);
         ctx.clip();
 
         if (fadeLinear < 1 && (prevVideo || prevImage)) {
           ctx.save();
           ctx.globalAlpha = 1 - fadeEase;
-          drawSceneCardMedia(ctx, prevVideo, prevImage, CARD_X, CARD_Y, CARD_SIZE, 1, 0, isLastScene);
+          drawSceneCardMedia(ctx, prevVideo, prevImage, CARD_X, CARD_Y, CARD_W, CARD_H, 1, 0, isLastScene);
           ctx.restore();
         }
 
         ctx.save();
         ctx.globalAlpha = fadeEase;
-        const kenScale = videoEl ? 1 : 1.0 + progressInScene * 0.10;
-        const panX = videoEl ? 0 : Math.sin(progressInScene * Math.PI) * 22;
-        drawSceneCardMedia(ctx, videoEl, image, CARD_X, CARD_Y, CARD_SIZE, kenScale, panX, isLastScene);
+        const kenScale = videoEl ? 1 : 1.0 + progressInScene * 0.04;
+        const panX = videoEl ? 0 : Math.sin(progressInScene * Math.PI) * 12;
+        drawSceneCardMedia(ctx, videoEl, image, CARD_X, CARD_Y, CARD_W, CARD_H, kenScale, panX, isLastScene);
         ctx.restore();
         ctx.restore();
 
         ctx.save();
         ctx.strokeStyle = 'rgba(255, 255, 255, 0.28)';
         ctx.lineWidth = 3;
-        drawRoundRect(ctx, CARD_X, CARD_Y, CARD_SIZE, CARD_SIZE, 32);
+        drawRoundRect(ctx, CARD_X, CARD_Y, CARD_W, CARD_H, 32);
         ctx.stroke();
         ctx.restore();
       }
@@ -820,16 +818,17 @@ function drawSceneCardMedia(
   image: HTMLImageElement | null,
   cardX: number,
   cardY: number,
-  cardSize: number,
+  cardW: number,
+  cardH: number,
   scale: number,
   panX: number,
   alignBottom = false
 ) {
   const source = video || image;
   if (!source) return;
-  ctx.translate(cardX + cardSize / 2 + panX, cardY + cardSize / 2);
+  ctx.translate(cardX + cardW / 2 + panX, cardY + cardH / 2);
   ctx.scale(scale, scale);
-  drawMediaCover(ctx, source, 0, 0, cardSize, cardSize, alignBottom ? 'bottom' : 'center');
+  drawMediaCover(ctx, source, 0, 0, cardW, cardH, alignBottom ? 'bottom' : 'center');
 }
 
 function syncSceneVideo(

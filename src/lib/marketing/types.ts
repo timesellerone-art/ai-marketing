@@ -127,7 +127,7 @@ export const CardSlideSchema = z.object({
 });
 
 export const ShortSceneSchema = z.object({
-  timeframe: z.string().describe('구간 (예: "0~4초", "4~11초", "11~18초", "18~25초", "25~30초")'),
+  timeframe: z.string().describe('구간 (예: "0~6초", "6~14초", "14~22초", "22~30초")'),
   narration: z.string().describe('해당 구간 내레이션 대사 (친구에게 말하듯 구어체, 쉼표 호흡, ~죠?/~거든요)'),
   subtitle: z.string().describe('화면에 띄울 짧은 핵심 자막'),
   visual: z.string().describe('보여줄 화면 예시 지시사항'),
@@ -137,7 +137,7 @@ export const ShortScriptSchema = z.object({
   narration: z.string().describe('전체 대본 나레이션 통합본 (친구에게 말하듯 구어체, 쉼표 호흡)'),
   visual_direction: z.string().describe('전체 비디오 연출 총괄 가이드라인'),
   hook_variants: z.array(z.string()).describe('초반 4초 후킹 멘트 (시선 고정 첫 마디 3가지 버전, 구어체 ~죠?/~거든요)'),
-  scenes: z.array(ShortSceneSchema).describe('장면별(초 단위) 대본 & 화면 자막 가이드 (카드뉴스 5장과 매칭되는 5개 장면 구성)'),
+  scenes: z.array(ShortSceneSchema).describe('장면별(초 단위) 대본 & 화면 자막 가이드 (카드뉴스 4장과 매칭되는 4개 장면 구성)'),
   caption: z.string().describe('게시글 본문 캡션 (소셜 본문 글)'),
   hashtags: z.array(z.string()).describe('추천 해시태그 8~10개 (과장/금칙어 제외)'),
 });
@@ -237,7 +237,7 @@ export const CopywriterGeminiSchema = {
         },
         scenes: {
           type: Type.ARRAY,
-          description: '장면별(초 단위) 대본 & 화면 자막 가이드 (카드뉴스 5장과 매칭되는 5개 장면 구성)',
+          description: '장면별(초 단위) 대본 & 화면 자막 가이드 (카드뉴스 4장과 매칭되는 4개 장면 구성)',
           items: {
             type: Type.OBJECT,
             properties: {

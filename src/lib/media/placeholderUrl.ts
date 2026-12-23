@@ -42,3 +42,12 @@ export function textHasPlaceholderUrl(text?: string | null): boolean {
   PLACEHOLDER_URL_RE.lastIndex = 0;
   return PLACEHOLDER_URL_RE.test(text || '');
 }
+
+export function publicGuideSnippet(text?: string | null, max = 150): string {
+  return stripPlaceholderUrls(text || '')
+    .replace(/https?:\/\/\S+/gi, '')
+    .replace(/[#*`>_\-\[\]()]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .substring(0, max);
+}

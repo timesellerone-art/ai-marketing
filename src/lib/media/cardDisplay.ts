@@ -32,6 +32,70 @@ function asSlide(slide: Partial<CardSlide> | undefined, slideNumber: number, fal
   };
 }
 
+function slideSignature(slide?: Pick<CardSlide, 'title' | 'description'> | null): string {
+  return `${(slide?.title || '').replace(/\s+/g, ' ').trim()}||${(slide?.description || '').replace(/\s+/g, ' ').trim()}`;
+}
+
+function splitInfoDescription(description: string): string[] {
+  const lines = (description || '')
+    .split(/\n+/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+  if (lines.length >= 2) return lines;
+
+  const piped = (description || '')
+    .split('|')
+    .map((part) => part.replace(/\s+/g, ' ').trim())
+    .filter(Boolean);
+  if (piped.length >= 3) {
+    const mid = Math.ceil(piped.length / 2);
+    return [piped.slice(0, mid).join(' | '), piped.slice(mid).join(' | ')];
+  }
+
+  const sentences = (description || '')
+    .split(/(?<=[.!?。]|다\.|요\.|니다\.)\s+/)
+    .map((part) => part.trim())
+    .filter((part) => part.length >= 8);
+  return sentences;
+}
+
+function distinctInfoSlide(
+  primary: CardSlide,
+  candidate: CardSlide | undefined,
+  fallbackTitle: string,
+  fallbackDescription: string
+): CardSlide {
+  if (candidate && slideSignature(candidate) !== slideSignature(primary) && (candidate.title || '').trim() !== (primary.title || '').trim()) {
+    return asSlide(candidate, 3, fallbackTitle, fallbackDescription);
+  }
+
+  const chunks = splitInfoDescription(primary.description || '');
+  if (chunks.length >= 2) {
+    const mid = Math.ceil(chunks.length / 2);
+    return asSlide(
+      {
+        title: fallbackTitle,
+        description: chunks.slice(mid).join('\n'),
+        evidence: candidate?.evidence || primary.evidence,
+      },
+      3,
+      fallbackTitle,
+      fallbackDescription
+    );
+  }
+
+  return asSlide(
+    {
+      title: fallbackTitle,
+      description: fallbackDescription,
+      evidence: candidate?.evidence || primary.evidence,
+    },
+    3,
+    fallbackTitle,
+    fallbackDescription
+  );
+}
+
 /** 카드뉴스는 표지 1장 + 정보 2장 + 안내 1장, 총 4장으로 맞춥니다. */
 export function normalizeEditorialCardDeck(slides: CardSlide[] | null | undefined): CardSlide[] {
   const kept = dropDefaultExcludedSlides(slides).filter(Boolean);
@@ -46,11 +110,15 @@ export function normalizeEditorialCardDeck(slides: CardSlide[] | null | undefine
     cover?.title || '핵심 정보',
     cover?.description || '방문 전에 확인할 내용을 정리했습니다.'
   );
-  const infoB = asSlide(
-    infoSource[1] || infoSource[0],
-    3,
-    '확인 체크리스트',
-    infoSource[0]?.description || cover?.description || '필요한 항목을 순서대로 확인하세요.'
+  const secondFallbackDescription =
+    (last && last !== cover ? last.description : '') ||
+    cover?.description ||
+    '필요한 항목을 순서대로 확인하세요.';
+  const infoB = distinctInfoSlide(
+    infoA,
+    infoSource[1],
+    infoSource[1]?.title && infoSource[1].title !== infoA.title ? infoSource[1].title : '확인 체크리스트',
+    secondFallbackDescription !== infoA.description ? secondFallbackDescription : '방문 전에 이어서 확인할 항목을 정리했습니다.'
   );
   const guide = asSlide(
     last && last !== cover ? last : cover,
@@ -62,7 +130,7 @@ export function normalizeEditorialCardDeck(slides: CardSlide[] | null | undefine
   return [
     asSlide(cover, 1, '안내', '자세한 내용은 카드에서 확인하세요.'),
     { ...infoA, imageUrl: undefined, backgroundImageUrl: undefined },
-    { ...infoB, imageUrl: undefined, backgroundImageUrl: undefined },
+    { ...infoB, slide_number: 3, imageUrl: undefined, backgroundImageUrl: undefined },
     { ...guide, imageUrl: undefined, backgroundImageUrl: undefined },
   ];
 }

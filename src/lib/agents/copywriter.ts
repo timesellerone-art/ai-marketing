@@ -3,7 +3,7 @@ import { supabaseAdmin } from '../supabase/admin';
 import { CopywriterGeminiSchema } from '../marketing/types';
 import type { CopywriterOutput, MarketingPost } from '../marketing/types';
 import { clampCoverTitle } from '../media/coverHeadline';
-import { dropDefaultExcludedSlides } from '../media/cardDisplay';
+import { dropDefaultExcludedSlides, normalizeEditorialCardDeck } from '../media/cardDisplay';
 import { formatPhotoVisionForPrompt, type PhotoVisionAnalysis } from '../media/photoVision';
 import { COMMON_STYLE_PROMPT_RULES } from './styleGuards';
 import {
@@ -107,7 +107,7 @@ ${BLOG_FEW_SHOT_EXAMPLES}
    - \`naver_content\`는 공백 제외 1,000~1,800자.
    - \`naver_cafe_content\`는 공백 제외 400~800자이며 블로그 본문을 복사하지 마십시오.
    - 프로필에 없는 효능·가격·완치·후기로 분량을 채우지 마십시오.
-   - 공식 URL이 없거나 example.com이면 링크 문장 자체를 쓰지 마십시오. 현재 공식 URL: ${resolvePublicUrl(workspace.target_url) || '(없음)'}.
+   - 공식 URL이 없으면 링크 문장 자체를 쓰지 마십시오. 현재 공식 URL: ${resolvePublicUrl(workspace.target_url) || '(없음)'}.
 
 4. **번역투 및 AI 클리셰 완전 금지**:
    - 절대 사용하지 말아야 할 부자연스러운 문구: "~하는 시대가 열렸습니다", "~를 권장해 드립니다", "~의 비밀을 누설해 드립니다", "~첫걸음으로", "革新(혁신)", "압도적", "완벽한 솔루션", "마법 같은", "혁신적인", "획기적인", "비약적인" 등.
@@ -123,19 +123,18 @@ ${BLOG_FEW_SHOT_EXAMPLES}
 7. **숏폼 대본 패키지 (30초 숏폼 - AI 성우 음성·자막 자동 영상)**:
    - \`short_script\` 필드에는 실제 30초 가량의 촬영/편집에 바로 사용 가능한 실무형 숏폼 대본 패키지를 완벽히 구성해야 합니다.
    - \`hook_variants\` 에는 시선을 끄는 초반 4초짜리 강력한 사람 말투 후킹 멘트를 3가지 서로 다른 느낌으로 제안해 주십시오 (AI 티가 나지 않아야 하며 친근한 실제 사람 목소리 톤).
-   - \`scenes\` 에는 생성되는 인스타그램 카드뉴스 5장(1번 표지 ~ 5번 CTA 카드)과 정확하게 1:1로 매칭되는 **5개 장면**을 순서대로 생성하십시오. 각 장면은 반드시 다음 시간 구간 표식을 정확히 따라야 합니다:
-     - 1장면: "0~4초" (1번 카드뉴스 표지 매칭)
-     - 2장면: "4~11초" (2번 카드뉴스 매칭)
-     - 3장면: "11~18초" (3번 카드뉴스 매칭)
-     - 4장면: "18~25초" (4번 카드뉴스 매칭)
-     - 5장면: "25~30초" (5번 카드뉴스 CTA 카드 매칭)
-   - 각 장면의 내레이션 대사(\`narration\`)는 실제 한국어 성우가 자연스럽고 경쾌하게 읽고 즉시 다음 카드로 넘어갈 수 있도록, 반드시 **각 장면당 공백·쉼표 포함 25~40자 이내(딱 1문장)**로 대단히 간결하게 작성해 주십시오. (전체 5장면 합산 공백 포함 약 130~200자 수준의 콤팩트한 한국어 텍스트로 구성하여 전체 숏폼 비디오 길이가 25~30초 내외로 유쾌하게 흐르도록 하십시오.)
+   - \`scenes\` 에는 생성되는 인스타그램 카드뉴스 4장(1번 표지, 2~3번 정보, 4번 운영 안내)과 정확하게 1:1로 매칭되는 **4개 장면**을 순서대로 생성하십시오. 각 장면은 반드시 다음 시간 구간 표식을 정확히 따라야 합니다:
+     - 1장면: "0~6초" (1번 카드뉴스 표지 매칭)
+     - 2장면: "6~14초" (2번 카드뉴스 매칭)
+     - 3장면: "14~22초" (3번 카드뉴스 매칭)
+     - 4장면: "22~30초" (4번 카드뉴스 운영 안내 매칭)
+   - 각 장면의 내레이션 대사(\`narration\`)는 실제 한국어 성우가 자연스럽고 경쾌하게 읽고 즉시 다음 카드로 넘어갈 수 있도록, 반드시 **각 장면당 공백·쉼표 포함 25~40자 이내(딱 1문장)**로 대단히 간결하게 작성해 주십시오. (전체 4장면 합산 공백 포함 약 120~180자 수준의 콤팩트한 한국어 텍스트로 구성하여 전체 숏폼 비디오 길이가 25~30초 내외로 유쾌하게 흐르도록 하십시오.)
    - **숏폼 나레이션은 친구·팔로워에게 말하듯 자연스러운 구어체**로 쓰십시오. \`narration\`, \`hook_variants\`, 통합 \`narration\` 모두 입말로 작성하고, "~하셨나요?", "~좋아요.", "~입니다.", "~하시기 바랍니다.", "~해 보세요."처럼 문어체·안내 방송 톤을 쓰지 마십시오.
    - 권장 말투: "~죠?", "~거든요", "솔직히", "진짜", "여기"처럼 실제로 말하는 호흡. 숨 쉬는 지점에는 쉼표(,)를 넣어 TTS가 끊기지 않고 자연스럽게 읽게 하십시오.
    - 좋은 예: "솔직히, 여기 오면 이것부터 보게 되죠?", "놓치면 손해 보는 포인트, 있죠? 핵심만 보면 되거든요."
    - 나쁜 예: "방문해 보셨나요?", "확인해 보시면 좋아요.", "지금 바로 상담을 받아 보시기 바랍니다."
    - 각 장면에 어울리는 자막 내용(\`subtitle\`)과 visual 장면 연출(\`visual\`, 예: 손으로 계약서를 가리키는 장면, 결과 요약 모니터 등)을 기입하십시오.
-   - **마지막 5번 CTA/엔딩 장면:** 상단 배지에 상호명(${workspace.name})이 이미 고정 표시되므로 \`subtitle\`에 상호명을 반복하지 마십시오. 상호 대신 **핵심 서비스 가치 문구**만 넣으십시오. (예: "안전한 계약 끝까지 책임 중개", "전세 리스크를 한눈에 정리") 5번 카드 제목(\`card_slides\` 마지막 title)도 동일하게 상호명 없이 가치 문구로 작성하십시오.
+   - **마지막 4번 운영 안내/엔딩 장면:** 상단 배지에 상호명(${workspace.name})이 이미 고정 표시되므로 \`subtitle\`에 상호명을 반복하지 마십시오. 상호 대신 **핵심 서비스 가치 문구**만 넣으십시오. (예: "안전한 계약 끝까지 책임 중개", "전세 리스크를 한눈에 정리") 4번 카드 제목(\`card_slides\` 마지막 title)도 동일하게 상호명 없이 가치 문구로 작성하십시오.
    - \`caption\` 은 소셜 채널 피드에 바로 업로드할 텍스트 캡션문구로, 과장이나 금칙어 없이 혜택을 자연스럽게 전달하고 추천 해시태그 8~10개를 \`hashtags\` 배열에 깔끔하게 담아 마무리해 주십시오.
    - 숏폼 패키지 내에도 사용자가 지정한 브랜드 가치 제안 및 금칙어 목록이 엄격하게 지켜져야 합니다.
 
@@ -169,8 +168,8 @@ ${BLOG_FEW_SHOT_EXAMPLES}
 13. **카드뉴스 1번 표지 헤드라인 (블로그 제목 복붙 금지)**:
     - \`card_slides[0].title\`(1번 표지)은 SEO/블로그 긴 제목(\`seo_title\`)을 그대로 넣지 마십시오.
     - 반드시 **공백 포함 22자 이내**의 핵심만 남긴 2줄 요약 헤드라인으로 작성하십시오. 줄바꿈(\\n)으로 2줄을 나눠도 됩니다.
-    - 예: "전세 만기 전\\n꼭 확인할 특약" (공백 포함 22자 이내). 2~5번 슬라이드 제목도 공백 포함 22자를 넘기지 마십시오.
-    - 2~3번 슬라이드 \`description\`은 반드시 2~3줄이며, 각 줄은 \`소제목|완성된 설명 문장\` 형식입니다. "초진 문진 후", "맞춤 치료 진행"처럼 제목을 조각내 반복하지 마십시오.
+    - 예: "전세 만기 전\\n꼭 확인할 특약" (공백 포함 22자 이내). 2~4번 슬라이드 제목도 공백 포함 22자를 넘기지 마십시오. 2번과 3번 슬라이드는 제목과 본문을 서로 다르게 쓰십시오.
+    - 2~3번 슬라이드 \`description\`은 반드시 2~3줄이며, 각 줄은 \`소제목|완성된 설명 문장\` 형식입니다. 한 줄에 파이프를 이어 붙이지 말고 줄마다 하나씩 쓰십시오. "초진 문진 후", "맞춤 치료 진행"처럼 제목을 조각내 반복하지 마십시오.
     - 각 슬라이드 \`evidence\`에는 하단 요약 바에 넣을 **한 줄 근거**를 쓰십시오. 워크스페이스 가치 제안·업종에 실제로 적힌 영업시간, 좌석, 메뉴 특징만 사용하고, 없으면 빈 문자열로 두십시오.
     - 재활·병원 업종에서는 거실, 소파, 퇴근 후 홈케어, 골반 자가진단처럼 진료 맥락과 무관한 장면을 쓰지 마십시오.
     - "핵심 요약 & 실천하기" 아웃트로 카드와 빈 POINT 장은 만들지 마십시오. 슬라이드는 표지, 정보 2장, 운영 안내 1장입니다.
@@ -214,7 +213,7 @@ ${criticFeedback}
 - 업종: ${workspace.industry}
 - 타겟 고객층: ${workspace.target_audience}
 - 핵심 소구점 및 가치 제안: ${workspace.value_proposition}
-- 랜딩 및 행동 촉구 URL: ${workspace.target_url}
+- 랜딩 및 행동 촉구 URL: ${resolvePublicUrl(workspace.target_url) || '(없음)'}
 
 ### 홍보 콘텐츠 설정
 - 마케팅 주제: ${topic}
@@ -366,7 +365,10 @@ ${revisionSection}
       });
     }
     if (result.card_slides) {
-      result.card_slides = dropDefaultExcludedSlides(result.card_slides);
+      result.card_slides = normalizeEditorialCardDeck(dropDefaultExcludedSlides(result.card_slides));
+    }
+    if (result.short_script?.scenes?.length) {
+      result.short_script.scenes = result.short_script.scenes.slice(0, 4);
     }
     const lastSlide = result.card_slides?.[result.card_slides.length - 1];
     if (lastSlide?.title && workspace.name) {
