@@ -589,11 +589,23 @@ export default function DashboardClient({ workspace, initialPosts }: DashboardCl
     return checked?.value === 'user_photo' ? 'user_photo' : 'simple';
   };
 
-  // 2. 수동 1건 생성 테스트 버튼
-  const handleTriggerManual = () => {
+  const usableUploadedImages = (images: string[]) =>
+    images.filter((item) => typeof item === 'string' && item.trim().length > 0);
+
+  const resetManualGenerationSession = () => {
     setUserImages([]);
     syncCardVisualStyle('simple');
     userChosePhotoModeRef.current = false;
+  };
+
+  const closeManualGenerationModal = () => {
+    resetManualGenerationSession();
+    setIsGenModalOpen(false);
+  };
+
+  // 2. 수동 1건 생성 테스트 버튼
+  const handleTriggerManual = () => {
+    resetManualGenerationSession();
     setErrorMsg(null);
     setIsGenModalOpen(true);
   };
@@ -602,25 +614,37 @@ export default function DashboardClient({ workspace, initialPosts }: DashboardCl
   const handleStartManualGeneration = async () => {
     if (!isMasterUser && currentWorkspace.used_credits >= currentWorkspace.monthly_credits) {
       setErrorMsg('월 제공 크레딧을 모두 소진하여 신규 생성이 불가능합니다.');
-      setIsGenModalOpen(false);
+      closeManualGenerationModal();
       return;
     }
 
     const selectedStyle = readCheckedCardVisualStyle();
-    const photoCount = userImages.length;
+    const usableImages = usableUploadedImages(userImages);
+    const usableImageCount = usableImages.length;
     let payloadStyle: 'simple' | 'user_photo' = selectedStyle === 'user_photo' ? 'user_photo' : 'simple';
+    const checkedRadio =
+      typeof document === 'undefined'
+        ? null
+        : (document.querySelector('input[name="cardVisualStyle"]:checked') as HTMLInputElement | null)?.value ?? null;
 
-    // 이전 생성/초기값에 사진 모드가 남아 있고 사진이 없으면 정적 폴백으로 되돌립니다.
-    if (payloadStyle === 'user_photo' && photoCount === 0 && !userChosePhotoModeRef.current) {
+    console.log('[DashboardClient] triggerManualGeneration payload', {
+      workspaceId: currentWorkspace.id,
+      selectedStyle,
+      payloadStyle,
+      photoCount: userImages.length,
+      usableImageCount,
+      checkedRadio,
+      userChosePhotoMode: userChosePhotoModeRef.current,
+    });
+
+    if (payloadStyle === 'user_photo' && usableImageCount === 0) {
+      console.log('[DashboardClient] normalized user_photo -> simple due to 0 photos', {
+        before: { visualStyle: payloadStyle, usableImageCount, selectedStyle, checkedRadio },
+        after: { visualStyle: 'simple', usableImageCount },
+      });
       payloadStyle = 'simple';
       syncCardVisualStyle('simple');
       userChosePhotoModeRef.current = false;
-    }
-
-    // 기본 정적 폴백에서는 사진 0장 검증을 실행하지 않습니다.
-    if (payloadStyle === 'user_photo' && photoCount === 0) {
-      setErrorMsg('내 사진 직접 첨부 모드에서는 1장 이상의 사진을 올려 주세요.');
-      return;
     }
 
     setIsGenModalOpen(false);
@@ -631,9 +655,15 @@ export default function DashboardClient({ workspace, initialPosts }: DashboardCl
     try {
       const result = await triggerManualGeneration(
         currentWorkspace.id,
-        userImages,
+        usableImages,
         payloadStyle
       );
+      console.log('[DashboardClient] triggerManualGeneration result', {
+        success: result.success,
+        error: result.success ? null : result.error,
+        sentStyle: payloadStyle,
+        sentPhotoCount: usableImageCount,
+      });
       if (result.success) {
         setSuccessMsg(`새로운 콘텐츠 기획 및 미디어 합성까지 즉시 완수했습니다! (Post ID: ${result.postId})`);
         window.location.reload();
@@ -1758,7 +1788,7 @@ export default function DashboardClient({ workspace, initialPosts }: DashboardCl
               </div>
               <button
                 type="button"
-                onClick={() => setIsGenModalOpen(false)}
+                onClick={closeManualGenerationModal}
                 className="text-slate-400 hover:text-slate-900 font-bold p-1 hover:bg-slate-100 rounded-lg transition cursor-pointer"
               >
                 <X className="w-4 h-4" />
@@ -1925,7 +1955,7 @@ export default function DashboardClient({ workspace, initialPosts }: DashboardCl
             <div className="p-4 bg-slate-50 border-t border-slate-100 flex justify-end gap-2.5">
               <button
                 type="button"
-                onClick={() => setIsGenModalOpen(false)}
+                onClick={closeManualGenerationModal}
                 className="bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 px-4 py-2 rounded-lg font-bold transition text-xs cursor-pointer shadow-sm"
               >
                 취소

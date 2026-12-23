@@ -14,6 +14,9 @@ import path from 'path';
 import crypto from 'crypto';
 
 const DEMO_WORKSPACE_ID = '00000000-0000-0000-0000-000000000001';
+const MANUAL_GENERATION_STRICT_PHOTO_MODE =
+  process.env.MANUAL_GENERATION_STRICT_PHOTO_MODE === '1' ||
+  process.env.MANUAL_GENERATION_STRICT_PHOTO_MODE === 'true';
 const WORKSPACE_FILE = path.join(process.cwd(), 'src/app/dashboard/demo_workspace_fallback.json');
 const POSTS_FILE = path.join(process.cwd(), 'src/app/dashboard/demo_posts_fallback.json');
 
@@ -236,6 +239,34 @@ export async function toggleWorkspaceActive(workspaceId: string, isActive: boole
   }
 }
 
+function describeManualGenerationArgs(
+  workspaceId: unknown,
+  base64Images: unknown,
+  visualStyle: unknown
+) {
+  const isArray = Array.isArray(base64Images);
+  const usableImageCount = isArray
+    ? base64Images.filter((item) => typeof item === 'string' && item.trim().length > 0).length
+    : typeof base64Images === 'string' && base64Images.startsWith('data:')
+      ? 1
+      : 0;
+
+  return {
+    workspaceId: typeof workspaceId === 'string' ? workspaceId : String(workspaceId),
+    workspaceIdType: typeof workspaceId,
+    visualStyleRaw: visualStyle ?? null,
+    visualStyleType: visualStyle === undefined ? 'undefined' : typeof visualStyle,
+    base64ImagesType:
+      base64Images === undefined ? 'undefined' : base64Images === null ? 'null' : isArray ? 'array' : typeof base64Images,
+    base64Count: isArray ? base64Images.length : null,
+    usableImageCount,
+    base64LooksLikeStyle:
+      typeof base64Images === 'string' &&
+      (base64Images === 'simple' || base64Images === 'user_photo' || base64Images === 'ai_magazine'),
+    visualStyleLooksLikeImages: Array.isArray(visualStyle),
+  };
+}
+
 /**
  * 수동 홍보 포스트 즉시 생성 Action
  * - 가짜(Mock) 생성을 배제하고, 실제 오케스트레이터 및 카드뉴스 생성 파이프라인(Storage 업로드 포함)을 순차적으로 즉시 실행합니다.
@@ -243,23 +274,91 @@ export async function toggleWorkspaceActive(workspaceId: string, isActive: boole
 export async function triggerManualGeneration(
   workspaceId: string,
   base64Images?: string[],
-  visualStyle: 'simple' | 'ai_magazine' | 'user_photo' = 'simple'
+  visualStyle: 'simple' | 'ai_magazine' | 'user_photo' = 'simple',
+  options?: { strictPhotoMode?: boolean }
 ) {
+  const incomingImages: unknown = base64Images;
+  const incomingStyle: unknown = visualStyle;
+  const received = describeManualGenerationArgs(workspaceId, incomingImages, incomingStyle);
+  console.log('[ACTION][triggerManualGeneration] received request', received);
+
   try {
+    let receivedImages: string[] = [];
+    let receivedStyle: string = typeof incomingStyle === 'string' ? incomingStyle : 'simple';
+
+    if (Array.isArray(incomingImages)) {
+      receivedImages = incomingImages.filter((item): item is string => typeof item === 'string' && item.trim().length > 0);
+    } else if (
+      typeof incomingImages === 'string' &&
+      (incomingImages === 'simple' || incomingImages === 'user_photo' || incomingImages === 'ai_magazine')
+    ) {
+      receivedStyle = incomingImages;
+      console.warn('[ACTION][triggerManualGeneration] argument shift suspected: visualStyle arrived in base64Images slot', received);
+    } else if (typeof incomingImages === 'string' && incomingImages.startsWith('data:')) {
+      receivedImages = [incomingImages];
+    }
+
+    if (Array.isArray(incomingStyle)) {
+      console.warn('[ACTION][triggerManualGeneration] argument shift suspected: images arrived in visualStyle slot', received);
+      receivedImages = incomingStyle.filter((item): item is string => typeof item === 'string' && item.trim().length > 0);
+      receivedStyle = 'simple';
+    }
+
+    console.log('[ACTION][triggerManualGeneration] normalized request', {
+      workspaceId,
+      receivedStyle,
+      receivedImageCount: receivedImages.length,
+    });
+
+    const strictPhotoMode = options?.strictPhotoMode === true || MANUAL_GENERATION_STRICT_PHOTO_MODE;
+    if (receivedStyle === 'user_photo' && receivedImages.length === 0) {
+      if (strictPhotoMode) {
+        const error =
+          `[actions.ts triggerManualGeneration] 내 사진 직접 첨부 모드에서는 1장 이상의 사진을 올려 주세요.` +
+          ` received visualStyle=${JSON.stringify(visualStyle ?? null)}` +
+          ` visualStyleType=${received.visualStyleType}` +
+          ` normalizedStyle=${receivedStyle}` +
+          ` base64Type=${received.base64ImagesType}` +
+          ` base64Count=${received.base64Count}` +
+          ` usableImageCount=${receivedImages.length}` +
+          ` workspaceId=${received.workspaceId}` +
+          ` strictPhotoMode=true`;
+        console.error(error, received);
+        return { success: false, error };
+      }
+
+      console.warn('[actions.ts triggerManualGeneration] normalized user_photo -> simple due to 0 photos', {
+        before: { visualStyle: receivedStyle, usableImageCount: receivedImages.length },
+        after: { visualStyle: 'simple', usableImageCount: 0 },
+        received,
+      });
+      receivedStyle = 'simple';
+    }
+
     console.log(`[ACTION] Triggering manual post generation for workspace ${workspaceId}...`);
 
     let uploadedImageUrls: string[] | undefined = undefined;
-    if (base64Images && base64Images.length > 0) {
-      console.log(`[ACTION] Uploading ${base64Images.length} user uploaded images...`);
+    if (receivedImages.length > 0) {
+      console.log(`[ACTION] Uploading ${receivedImages.length} user uploaded images...`);
       const tempId = crypto.randomUUID();
-      uploadedImageUrls = await uploadUserImages(workspaceId, tempId, base64Images);
+      uploadedImageUrls = await uploadUserImages(workspaceId, tempId, receivedImages);
       console.log(`[ACTION] User uploaded images public URLs:`, uploadedImageUrls);
     }
 
     const uploadedCount = uploadedImageUrls?.length || 0;
-    // 사진 직접 첨부가 아니면 0장 검증을 하지 않고, 사진 모드라도 업로드가 없으면 정적 폴백으로 전환합니다.
+    if (receivedImages.length > 0 && uploadedCount === 0) {
+      const error =
+        `[actions.ts triggerManualGeneration] 사진 업로드 결과가 0장입니다.` +
+        ` received visualStyle=${JSON.stringify(visualStyle ?? null)}` +
+        ` normalizedStyle=${receivedStyle}` +
+        ` usableImageCount=${receivedImages.length}` +
+        ` uploadedCount=${uploadedCount}`;
+      console.error(error, received);
+      return { success: false, error };
+    }
+
     const resolvedStyle: 'simple' | 'user_photo' =
-      visualStyle === 'user_photo' && uploadedCount > 0 ? 'user_photo' : 'simple';
+      receivedStyle === 'user_photo' && uploadedCount > 0 ? 'user_photo' : 'simple';
 
     // Step 1: 기획/카피라이터/크리틱 오케스트레이터 수행
     const orchResult = await runMarketingOrchestrator(workspaceId, uploadedImageUrls, resolvedStyle);
