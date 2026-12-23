@@ -82,8 +82,10 @@ export interface MarketingPost {
   threads_first_comment?: string; // 스레드 첫 댓글용 가이드 링크 프로모션 멘트
   card_slides?: CardSlide[]; // 4~5장 분량 카드뉴스 슬라이드 내용 (jsonb)
   short_script?: ShortScript; // 30초 숏폼 (AI 성우 음성·자막 자동 영상) 대본 구성 (jsonb)
-  naver_title?: string; // 네이버 블로그/카페용 매력적인 제목
-  naver_content?: string; // 네이버 블로그/카페 원고 본문 (친근한 구어체/자연스러운 바이럴체)
+  naver_title?: string; // 네이버 블로그용 제목
+  naver_content?: string; // 네이버 블로그 원고 본문 (친근한 구어체, 저장 시 카페 원고가 함께 패킹될 수 있음)
+  naver_cafe_title?: string; // 네이버 카페용 제목
+  naver_cafe_content?: string; // 네이버 카페 원고 본문 (커뮤니티 정보공유형)
 
   // 미디어 에셋 영역
   card_image_urls?: string[]; // Vercel OG 등으로 합성된 카드뉴스 이미지 PNG 스토리지 URL 리스트 (text[])
@@ -120,7 +122,7 @@ export type TrendFinderOutput = z.infer<typeof TrendFinderOutputSchema>;
 export const CardSlideSchema = z.object({
   slide_number: z.number().int().min(1).max(10),
   title: z.string().max(22).describe('카드뉴스 슬라이드 제목 (1번 표지는 공백 포함 22자 이내 2줄 요약)'),
-  description: z.string().max(50).describe('슬라이드 설명 문구 (최대 50자)'),
+  description: z.string().max(220).describe('슬라이드 설명. 2~3번은 소제목|완성 문장 형식의 2~3줄'),
   evidence: z.string().max(28).optional().describe('프로필에 실제로 있는 영업시간·좌석·메뉴 특징 한 줄. 없으면 빈 문자열'),
 });
 
@@ -142,13 +144,15 @@ export const ShortScriptSchema = z.object({
 
 export const CopywriterOutputSchema = z.object({
   seo_title: z.string().describe('검색엔진 최적화(SEO)용 매력적인 국문 타이틀'),
-  seo_content: z.string().describe('가이드 원고. 한 줄 결론, 실제 특징 2~3개, 방문 전 참고 1줄, 공식 링크 순서. 프로필에 있는 사실만.'),
+  seo_content: z.string().describe('SEO 가이드. 공백 제외 1200~1800자. 도입, 체크 포인트 H2, 진행 절차 H2, 방문 전 확인 H2, FAQ 3개.'),
   threads_body: z.string().describe('300자 내외의 바이럴용 스레드/X 본문 (가독성 우수)'),
   threads_first_comment: z.string().describe('스레드 첫 댓글용 가이드 링크 또는 프로모션 멘트'),
   card_slides: z.array(CardSlideSchema).min(4).max(5).describe('4~5장의 가독성 좋은 카드뉴스용 슬라이드 텍스트 구성'),
   short_script: ShortScriptSchema.describe('30초 숏폼 (AI 성우 음성·자막 자동 영상) 대본 구성'),
-  naver_title: z.string().describe('네이버 블로그 및 카페 커뮤니티에 맞춤형으로 사람의 호기심을 유도하는 국문 제목'),
-  naver_content: z.string().describe('네이버 원고. 한 줄 결론, 실제 특징 2~3개, 방문 전 참고 1줄, 공식 URL. 짧은 구어체.'),
+  naver_title: z.string().describe('네이버 블로그용 국문 제목'),
+  naver_content: z.string().describe('네이버 블로그 원고. 공백 제외 1000~1800자, 소제목 포함 정보형 구어체.'),
+  naver_cafe_title: z.string().describe('네이버 카페용 커뮤니티 제목. 블로그 제목과 다르게.'),
+  naver_cafe_content: z.string().describe('네이버 카페 원고. 공백 제외 400~800자, 지역 커뮤니티 정보공유형.'),
   category_tags: z.array(z.string()).min(2).max(5).describe('콘텐츠 마케팅에 어울리는 관련 키워드 태그 (2~5개)'),
 });
 
@@ -196,7 +200,7 @@ export const CopywriterGeminiSchema = {
     },
     seo_content: {
       type: Type.STRING,
-      description: '가이드 원고. 한 줄 결론/상황 → 실제 특징 2~3개(짧은 문장) → 방문 전 참고 1줄 → 공식 링크. 질문형 도입과 체크리스트 금지. 프로필에 없는 정보 금지.',
+      description: 'SEO 가이드. 공백 제외 1200자 이상. 도입, ## 증상/고민 체크 포인트, ## 진행 절차, ## 방문 전 확인사항, ## 자주 묻는 질문(Q/A 3개).',
     },
     threads_body: {
       type: Type.STRING,
@@ -214,7 +218,7 @@ export const CopywriterGeminiSchema = {
         properties: {
           slide_number: { type: Type.INTEGER },
           title: { type: Type.STRING, description: '슬라이드 제목. 1번 표지는 블로그 제목이 아닌 공백 포함 22자 이내 2줄 요약 헤드라인. 2~5번은 최대 22자.' },
-          description: { type: Type.STRING, description: '슬라이드 설명 문구 (최대 50자)' },
+          description: { type: Type.STRING, description: '슬라이드 설명. 2~3번은 반드시 소제목|완성된 설명 문장 형식 2~3줄. 제목을 조각내 반복하지 말 것.' },
           evidence: { type: Type.STRING, description: '프로필 value_proposition에 실제로 있는 영업시간·좌석·메뉴 특징만 담은 한 줄(최대 28자). 프로필에 없으면 빈 문자열. 지어내지 말 것.' },
         },
         required: ['slide_number', 'title', 'description', 'evidence'],
@@ -256,11 +260,19 @@ export const CopywriterGeminiSchema = {
     },
     naver_title: {
       type: Type.STRING,
-      description: '네이버 블로그/카페용 매력적이고 호기심을 부르는 국문 제목',
+      description: '네이버 블로그용 국문 제목',
     },
     naver_content: {
       type: Type.STRING,
-      description: '네이버 원고. 한 줄 결론/상황 → 실제 특징 2~3개 → 방문 전 참고 1줄 → 공식 URL 단독 행. 마크다운 금지. 질문형 도입과 체크리스트 금지.',
+      description: '네이버 블로그 원고. 공백 제외 1000~1800자. 소제목 포함 정보형 구어체. 마크다운 금지.',
+    },
+    naver_cafe_title: {
+      type: Type.STRING,
+      description: '네이버 카페용 제목. 블로그 제목과 문장·톤을 다르게.',
+    },
+    naver_cafe_content: {
+      type: Type.STRING,
+      description: '네이버 카페 원고. 공백 제외 400~800자. 지역 커뮤니티 정보공유형. 블로그 본문 복사 금지. 마크다운 금지.',
     },
     category_tags: {
       type: Type.ARRAY,
@@ -277,6 +289,8 @@ export const CopywriterGeminiSchema = {
     'short_script',
     'naver_title',
     'naver_content',
+    'naver_cafe_title',
+    'naver_cafe_content',
     'category_tags',
   ],
 };

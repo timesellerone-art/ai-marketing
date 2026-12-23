@@ -10,6 +10,8 @@ import {
   isSponsorshipExplicitlyTrue,
   applySponsorshipDisclosure,
 } from './blogPipeline';
+import { unpackNaverChannels } from './naverChannels';
+import { textHasPlaceholderUrl } from '../media/placeholderUrl';
 
 /**
  * 비평가 검수 에이전트 3 (Critic)
@@ -42,7 +44,9 @@ export async function runCriticAgent(
   const forbiddenWords = workspace.forbidden_words || [];
   const sponsored = isSponsorshipExplicitlyTrue(workspace as Record<string, unknown>);
   const seoContent = applySponsorshipDisclosure(postDraft.seo_content || '', sponsored);
-  const naverContent = applySponsorshipDisclosure(postDraft.naver_content || '', sponsored);
+  const unpacked = unpackNaverChannels(postDraft);
+  const naverContent = applySponsorshipDisclosure(unpacked.blogBody || postDraft.naver_content || '', sponsored);
+  const cafeContent = applySponsorshipDisclosure(postDraft.naver_cafe_content || unpacked.cafeBody || '', sponsored);
 
   // 2. 고밀도 데이터 검사를 위한 문자열 병합 (대소문자 구분 없음)
   const contentSnapshot = [
@@ -52,6 +56,8 @@ export async function runCriticAgent(
     postDraft.threads_first_comment || '',
     postDraft.naver_title || '',
     naverContent,
+    postDraft.naver_cafe_title || unpacked.cafeTitle,
+    cafeContent,
     JSON.stringify(postDraft.card_slides || {}),
     JSON.stringify(postDraft.short_script || {}),
   ].join('\n');
@@ -102,6 +108,7 @@ export async function runCriticAgent(
   const blogStyleReport = inspectBlogBodies({
     seoContent,
     naverContent,
+    cafeContent,
     targetUrl: workspace.target_url,
     sponsored,
     industry: workspace.industry,
@@ -129,7 +136,10 @@ export async function runCriticAgent(
    - **소제목 결론 표현 금지:** 소제목(H2, H3)이나 본문 내에 "글을 마치며", "결론적으로", "마무리하며" 같은 뻔하고 진부한 표현이 들어간 경우 즉시 감점하십시오.
    - **문미 어미 중복 금지:** 동일한 문장 끝맺음 어미가 연달아 2문장 연속 똑같이 끝날 경우 다양성 결여로 감점하십시오. 블로그·카드뉴스·숏폼 모두 동일합니다.
    - **공통 금지어:** "~해줍니다", "~주었습니다", "~랍니다", "공유해 드립니다", "자아내기에 충분", "힐링 요소", "매력 포인트"가 어느 채널에든 있으면 감점하고 불합격 처리하십시오.
-   - **블로그/가이드 고정 구조:** seo_content와 naver_content는 [한 줄 결론/상황] → [실제 특징 2~3개] → [방문 전 참고 1줄] → [공식 링크] 순서여야 합니다. "~적 있으신가요?", "잘 아실 겁니다" 같은 질문형 도입, 1·2·3 체크리스트, 프로필에 없는 이론 설명이 있으면 불합격 처리하십시오.
+   - **SEO 가이드:** seo_content는 공백 제외 1,200자 이상이며 도입, 증상/고민 체크, 진행 절차, 방문 전 확인사항, FAQ 3개 H2가 있어야 합니다.
+   - **네이버 블로그:** naver_content는 공백 제외 1,000자 이상 정보형 구어체이며 카페 원고와 달라야 합니다.
+   - **네이버 카페:** naver_cafe_content는 400~800자 커뮤니티 정보공유형이어야 하며 블로그 본문 복사는 불합격입니다.
+   - example.com 링크, 완치·치료 보장, 불필요한 원고료 문구가 있으면 불합격입니다.
    - **사진 일치:** 업로드 사진 facts/pricesOrRates에 없는 효능·보장·가격·조건을 단정하면 감점하십시오. uncertain 항목을 본문에 단정하면 확인 플래그로 올리고 불합격 처리하십시오.
    - **배경·훅 정합:** 카드 표지·hook_variants·1번 visual이 서로 다른 장면을 말하면 감점하십시오. 훅이 말하는 물건·손·실내 디테일과 visual이 다르거나, visual이 매장 간판·외관이면 불합격입니다. visual에 간판·로고·다른 상호 노출을 요구하면 감점하십시오.
    - **업종 민감 표현:** 의료·법률·부동산·가격/할인 표현은 프로필 금칙어 및 확인 플래그와 함께 검수하십시오.
@@ -142,7 +152,7 @@ export async function runCriticAgent(
 6. **고전환 CTA 앵커 텍스트 검수 (-10점 / 발견 시):**
    - 마지막에 위치한 행동 촉구(CTA) 마크다운 링크의 앵커 텍스트가 단순히 \`[브랜드명 바로가기]\` 나 \`[링크]\` 등으로 건조하고 상투적으로 쓰여진 경우 감점하십시오. 구체적인 혜택과 행동을 담은 매혹적인 문구여야 합니다.
 7. **네이버 채널 마크다운 기호 사용 검출 (-25점 / 발견 시):**
-   - 네이버 블로그 및 네이버 카페 전용 원고(\`naver_title\`, \`naver_content\`)에 마크다운 기호(\`#\`, \`##\`, \`###\`, \`**\`, \`__\`, \`---\` 등) 또는 마크다운 링크 문법(\`[텍스트](URL)\`)이 단 1개라도 포함되어 있으면 **즉시 -25점을 감점**하고 불합격 처리(80점 미만)하십시오. 번호 소제목이나 체크리스트로 나누지 말고, 링크는 마크다운이 아닌 생(Raw) URL 주소 한 줄로 두십시오.
+   - 네이버 블로그·카페 원고에 마크다운 기호가 있으면 감점하십시오. 링크는 실제 URL이 있을 때만 생(Raw) URL 한 줄로 두십시오.
 8. **순수 정보 비율 검증 (독자 가치 만족도):** 블로그/가이드는 프로필에 있는 실제 특징이 본문의 중심인지 보십시오. 분량을 늘리려고 이론·체크리스트·가상 후기를 넣으면 불합격입니다. 광고 미사여구만 있고 확인 가능한 특징이 없으면 불합격(80점 미만) 처리하십시오.
 9. **수정 지시사항 기술:** 점수가 80점 미만으로 불합격된 경우, 카피라이터가 해당 내용을 고쳐 합격선에 오를 수 있도록 감점 항목과 "이렇게 수정하라"는 명확한 수정 가이드라인(suggested_modifications)을 항목별로 꼼꼼하게 도출해 주십시오.
 `;
@@ -185,9 +195,14 @@ ${JSON.stringify(postDraft.card_slides || {}, null, 2)}
 - 숏폼 대본 내용:
 ${JSON.stringify(postDraft.short_script || {}, null, 2)}
 - 네이버 포스트 제목: ${postDraft.naver_title || '(비어있음)'}
-- 네이버 포스트 본문:
+- 네이버 블로그 본문:
 """
 ${naverContent || '(비어있음)'}
+"""
+- 네이버 카페 제목: ${postDraft.naver_cafe_title || unpacked.cafeTitle || '(비어있음)'}
+- 네이버 카페 본문:
+"""
+${cafeContent || '(비어있음)'}
 """
 
 ### 미션
@@ -247,12 +262,12 @@ ${naverContent || '(비어있음)'}
     const forbiddenHits = (forbiddenWords || []).filter((word: string) =>
       word && (contentSnapshot.toLowerCase().includes(word.toLowerCase()))
     );
-    if (guardReport.failed || blogStyleReport.failed || forbiddenHits.length > 0) {
+    if (guardReport.failed || blogStyleReport.failed || forbiddenHits.length > 0 || textHasPlaceholderUrl(contentSnapshot)) {
       result.passed = false;
       result.score = Math.min(result.score ?? 0, 72);
       const extra = `${formatGuardReport(guardReport)}\n${formatBlogStyleReport(blogStyleReport)}`;
       result.feedback = `${result.feedback || ''}\n[공통 가드 검수]\n${extra}`.trim();
-      result.suggested_modifications = `${result.suggested_modifications || ''}\n블로그/가이드는 한 줄 결론, 실제 특징 2~3개, 방문 전 참고 1줄, 공식 링크 순서로 다시 쓰고, 질문형 도입·체크리스트·금지 표현·대가성 문구를 빼십시오.\n${extra}`.trim();
+      result.suggested_modifications = `${result.suggested_modifications || ''}\n가이드는 1200자 이상 H2/FAQ 구조, 블로그는 1000자 이상, 카페는 400~800자로 블로그와 다르게 다시 쓰고, example.com·완치 보장·원고료 문구를 빼십시오.\n${extra}`.trim();
     }
     return result;
   } catch (parseError: any) {

@@ -311,11 +311,10 @@ export async function triggerManualGeneration(
     });
 
     if (receivedStyle === 'user_photo' && receivedImages.length === 0) {
-      console.log('[actions.ts triggerManualGeneration] 0 photos uses no_photo_template path', {
+      console.log('[actions.ts triggerManualGeneration] user_photo with 0 photos stays editorial-only', {
         visualStyle: receivedStyle,
         usableImageCount: 0,
       });
-      receivedStyle = 'simple';
     }
 
     console.log(`[ACTION] Triggering manual post generation for workspace ${workspaceId}...`);
@@ -341,7 +340,7 @@ export async function triggerManualGeneration(
     }
 
     const resolvedStyle: 'simple' | 'user_photo' =
-      receivedStyle === 'user_photo' && uploadedCount > 0 ? 'user_photo' : 'simple';
+      receivedStyle === 'user_photo' ? 'user_photo' : 'simple';
 
     // Step 1: 기획/카피라이터/크리틱 오케스트레이터 수행
     const orchResult = await runMarketingOrchestrator(workspaceId, uploadedImageUrls, resolvedStyle);
@@ -353,8 +352,7 @@ export async function triggerManualGeneration(
 
     // Step 2: 단일 포스트용 미디어 합성 파이프라인 즉시 연쇄 구동
     try {
-      const pipelineStyle = uploadedImageUrls && uploadedImageUrls.length > 0 ? 'user_photo' : 'simple';
-      await runMediaPipelineForPost(orchResult.postId, pipelineStyle);
+      await runMediaPipelineForPost(orchResult.postId, resolvedStyle);
     } catch (mediaError: any) {
       const concreteMediaError = mediaError.message || String(mediaError);
       console.error(`[ACTION ERROR] Card news generation failed for post ${orchResult.postId}: ${concreteMediaError}`);

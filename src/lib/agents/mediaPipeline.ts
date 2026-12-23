@@ -213,16 +213,18 @@ export async function runMediaPipelineForPost(
     }
 
     const paidAi = options?.allowPaidAi === true && visualStyle === 'ai_magazine';
+    const renderStyle: CardVisualStyle = paidAi ? 'ai_magazine' : visualStyle === 'user_photo' ? 'user_photo' : 'simple';
     const preparedSlides = await prepareSlidesForVisualStyle(
       post,
       workspace,
-      paidAi ? 'ai_magazine' : visualStyle === 'user_photo' ? 'user_photo' : 'simple',
+      renderStyle,
       paidAi
     );
     const aligned = await alignPreparedMedia(preparedSlides, post.short_script, {
       topic: post.topic,
       industry: workspace.industry || '',
       brandName: workspace.name,
+      allowStockPhoto: false,
     });
     const slides = dropDefaultExcludedSlides(aligned.slides);
     const shortScript = aligned.shortScript || post.short_script;
@@ -235,7 +237,8 @@ export async function runMediaPipelineForPost(
       post.topic,
       workspace.card_theme || 'modern_dark',
       workspace.industry,
-      workspace.value_proposition
+      workspace.value_proposition,
+      renderStyle
     );
 
     // 생성된 이미지를 Supabase Storage에 업로드
@@ -311,11 +314,13 @@ async function prepareSlidesForVisualStyle(
     .find((url) => isUserUploadedImageUrl(url));
   const slides = normalizeEditorialCardDeck(rawSlides);
 
+  const allowStockPhoto = false;
   const assignCover = (slide: CardSlide, candidateUrl?: string | null): CardSlide => {
     const resolved = resolveBlogCoverPhoto({
       industry: workspace.industry,
       uploadedUrl: coverUpload,
-      candidateUrl,
+      candidateUrl: candidateUrl || coverUpload,
+      allowStockPhoto,
     });
     return {
       ...slide,
@@ -359,9 +364,9 @@ async function prepareSlidesForVisualStyle(
 async function alignPreparedMedia(
   slides: CardSlide[],
   shortScript: ShortScript | null | undefined,
-  ctx: { topic: string; industry: string; brandName: string }
+  ctx: { topic: string; industry: string; brandName: string; allowStockPhoto?: boolean }
 ): Promise<{ slides: CardSlide[]; shortScript?: ShortScript | null }> {
-  const screened = await screenGeneratedBackgrounds(slides, ctx.industry);
+  const screened = await screenGeneratedBackgrounds(slides, ctx.industry, false);
   return alignCoverCopyToBackground({
     slides: screened,
     shortScript,
@@ -371,7 +376,11 @@ async function alignPreparedMedia(
   });
 }
 
-async function screenGeneratedBackgrounds(slides: CardSlide[], industry?: string | null): Promise<CardSlide[]> {
+async function screenGeneratedBackgrounds(
+  slides: CardSlide[],
+  industry?: string | null,
+  allowStockPhoto = true
+): Promise<CardSlide[]> {
   const nextSlides: CardSlide[] = [];
   for (let idx = 0; idx < slides.length; idx++) {
     const slide = slides[idx];
@@ -384,7 +393,7 @@ async function screenGeneratedBackgrounds(slides: CardSlide[], industry?: string
     const stockFallback = /images\.unsplash\.com/i.test(bg);
     const collision = inspection.prominentSignage || (!stockFallback && inspection.readableText);
     if (collision) {
-      const fallback = resolvePriorityPhoto({ industry, slotIndex: 0, allowStockPhoto: true }).url;
+      const fallback = resolvePriorityPhoto({ industry, slotIndex: 0, allowStockPhoto: false }).url;
       console.warn(`[MEDIA PIPELINE] Slide ${idx + 1} background had signage/text, replaced with allowlist or no_photo_template.`);
       nextSlides.push({ ...slide, backgroundImageUrl: fallback, imageUrl: fallback });
       continue;

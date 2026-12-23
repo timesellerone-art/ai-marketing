@@ -22,6 +22,12 @@ export interface GenreMood {
   line: string;
   accent: string;
   accentText: string;
+  cover: string;
+  coverText: string;
+  coverMuted: string;
+  frame: string;
+  card: string;
+  point: string;
 }
 
 const Q = 'auto=format&fit=crop&crop=focalpoint&fp-x=0.5&fp-y=0.62&w=1080&h=1350&q=80';
@@ -36,18 +42,7 @@ function includesAny(haystack: string, needles: string[]): boolean {
 
 /** 장르별 안전 실사. 치과 체어·수술실·수술복·간판 외관·무관 인물 컷은 넣지 않습니다. */
 export const GENRE_PHOTO_ALLOWLIST: Record<GenreKey, string[]> = {
-  medical_rehab: [
-    unsplash('1618221195710-dd6b41faaea6'),
-    unsplash('1524758631624-e2822e304c36'),
-    unsplash('1551836022-d5d88e9218df'),
-    unsplash('1518611012118-696072aa579a'),
-    unsplash('1571019613454-1cb2f99b2d8b'),
-    unsplash('1600210492486-724fe5c67fb0'),
-    unsplash('1616486338812-3dadae4b4ace'),
-    unsplash('1493809842364-78817add7ffb'),
-    unsplash('1434030216411-0b793f4b4173'),
-    unsplash('1455390582262-044cdead277a'),
-  ],
+  medical_rehab: [],
   cafe_fnb: [
     unsplash('1495474472287-4d71bcdd2085'),
     unsplash('1498804103079-a6351b050096'),
@@ -92,58 +87,94 @@ export const GENRE_STOCK_ALLOWLIST: Record<GenreKey, string[]> = {
 
 export const GENRE_MOODS: Record<GenreKey, GenreMood> = {
   medical_rehab: {
-    background: '#F6F0E6',
-    backgroundAlt: '#EFE4D4',
-    text: '#1B2A4A',
-    muted: '#3F4654',
-    line: '#C9BBA8',
-    accent: '#1B2A4A',
-    accentText: '#F6F0E6',
+    background: '#F8F5F0',
+    backgroundAlt: '#F3EEE6',
+    text: '#0F172A',
+    muted: '#475569',
+    line: '#E4D8C8',
+    accent: '#C5A880',
+    accentText: '#0F172A',
+    cover: '#0F172A',
+    coverText: '#F8F5F0',
+    coverMuted: '#D6CBBA',
+    frame: '#C5A880',
+    card: '#FFFFFF',
+    point: '#C5A880',
   },
   cafe_fnb: {
-    background: '#F7F1E6',
-    backgroundAlt: '#EDE0CC',
-    text: '#3C2A21',
-    muted: '#6B4E3D',
-    line: '#D7C3A8',
-    accent: '#3C2A21',
-    accentText: '#F7F1E6',
+    background: '#FAF6F0',
+    backgroundAlt: '#F3EBE1',
+    text: '#2B1E1A',
+    muted: '#6B5348',
+    line: '#E6D5C6',
+    accent: '#B4654A',
+    accentText: '#FAF6F0',
+    cover: '#2B1E1A',
+    coverText: '#FAF6F0',
+    coverMuted: '#E4D2C4',
+    frame: '#B4654A',
+    card: '#FFFFFF',
+    point: '#B4654A',
   },
   real_estate: {
-    background: '#E7E4DE',
-    backgroundAlt: '#D9DDD6',
-    text: '#1E3A32',
-    muted: '#3E534C',
-    line: '#B7C0B8',
-    accent: '#1E3A32',
-    accentText: '#F4F1EA',
+    background: '#F4F4F2',
+    backgroundAlt: '#EBEBE8',
+    text: '#132A1E',
+    muted: '#4A5568',
+    line: '#D5D8D4',
+    accent: '#132A1E',
+    accentText: '#F4F4F2',
+    cover: '#132A1E',
+    coverText: '#F4F4F2',
+    coverMuted: '#C5CDC8',
+    frame: '#4A5568',
+    card: '#FFFFFF',
+    point: '#4A5568',
   },
   home_service: {
-    background: '#E6E7E4',
-    backgroundAlt: '#D7DDD8',
-    text: '#1C332C',
-    muted: '#3D524A',
-    line: '#B5C0B8',
-    accent: '#1C332C',
-    accentText: '#F3F4F1',
+    background: '#F4F4F2',
+    backgroundAlt: '#EBEBE8',
+    text: '#132A1E',
+    muted: '#4A5568',
+    line: '#D5D8D4',
+    accent: '#132A1E',
+    accentText: '#F4F4F2',
+    cover: '#132A1E',
+    coverText: '#F4F4F2',
+    coverMuted: '#C5CDC8',
+    frame: '#4A5568',
+    card: '#FFFFFF',
+    point: '#4A5568',
   },
   retail_beauty: {
-    background: '#F4F2EF',
-    backgroundAlt: '#E8E4DE',
-    text: '#2C2A28',
-    muted: '#5C5854',
-    line: '#D2CDC6',
-    accent: '#2C2A28',
-    accentText: '#F7F5F2',
+    background: '#FAFAFA',
+    backgroundAlt: '#F4F4F5',
+    text: '#18181B',
+    muted: '#52525B',
+    line: '#E4E4E7',
+    accent: '#9F6B6B',
+    accentText: '#FAFAFA',
+    cover: '#18181B',
+    coverText: '#FAFAFA',
+    coverMuted: '#D4D4D8',
+    frame: '#9F6B6B',
+    card: '#FFFFFF',
+    point: '#9F6B6B',
   },
   default_general: {
-    background: '#F3F1ED',
-    backgroundAlt: '#E7E3DC',
-    text: '#2A2A2A',
-    muted: '#5A5854',
-    line: '#D0CBC3',
-    accent: '#2A2A2A',
-    accentText: '#F7F5F2',
+    background: '#FAFAFA',
+    backgroundAlt: '#F4F4F5',
+    text: '#18181B',
+    muted: '#52525B',
+    line: '#E4E4E7',
+    accent: '#9F6B6B',
+    accentText: '#FAFAFA',
+    cover: '#18181B',
+    coverText: '#FAFAFA',
+    coverMuted: '#D4D4D8',
+    frame: '#A1A1AA',
+    card: '#FFFFFF',
+    point: '#9F6B6B',
   },
 };
 
@@ -308,7 +339,7 @@ export function resolvePriorityPhoto(params: {
     return { mode: 'allowlist', url: candidate };
   }
 
-  if (params.allowStockPhoto !== false) {
+  if (params.allowStockPhoto === true) {
     if (candidate && isAllowlistedPhotoUrl(candidate, params.industry)) {
       const used = new Set(Array.from(params.usedUrls || []).map((url) => photoIdFromUrl(url) || url));
       const id = photoIdFromUrl(candidate) || candidate;
@@ -327,8 +358,13 @@ export function resolveBlogCoverPhoto(params: {
   industry?: string | null;
   uploadedUrl?: string | null;
   candidateUrl?: string | null;
+  allowStockPhoto?: boolean;
 }): ResolvedMedia {
-  return resolvePriorityPhoto({ ...params, slotIndex: 0, allowStockPhoto: true });
+  return resolvePriorityPhoto({
+    ...params,
+    slotIndex: 0,
+    allowStockPhoto: params.allowStockPhoto === true,
+  });
 }
 
 function hasTerm(haystack: string, term: string): boolean {
@@ -336,14 +372,28 @@ function hasTerm(haystack: string, term: string): boolean {
   return new RegExp(`(?:^|[^a-z])${escaped}(?:$|[^a-z])`, 'i').test(haystack);
 }
 
-export function stockTagsLookUnsafe(tags: string, query = ''): boolean {
+const MEDICAL_OFFTOPIC_SCENE_TERMS = [
+  'living room',
+  'livingroom',
+  'sofa',
+  'couch',
+  'bedroom',
+  'apartment interior',
+  'home interior',
+];
+
+export function stockTagsLookUnsafe(tags: string, query = '', industry?: string | null): boolean {
   const haystack = `${tags} ${query}`.toLowerCase();
-  return COMMON_UNSAFE_SCENE_TERMS.some((term) => hasTerm(haystack, term));
+  if (COMMON_UNSAFE_SCENE_TERMS.some((term) => hasTerm(haystack, term))) return true;
+  if (normalizeGenre(industry) === 'medical_rehab') {
+    return MEDICAL_OFFTOPIC_SCENE_TERMS.some((term) => hasTerm(haystack, term) || haystack.includes(term));
+  }
+  return false;
 }
 
 export function scoreAllowlistedStockHit(tags: string, industry?: string | null): number {
   const haystack = (tags || '').toLowerCase();
-  if (stockTagsLookUnsafe(haystack)) return -100;
+  if (stockTagsLookUnsafe(haystack, '', industry)) return -100;
   let score = 0;
   for (const keyword of genreStockAllowlist(industry)) {
     const parts = keyword.split(/\s+/).filter((part) => part.length >= 4);

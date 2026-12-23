@@ -1,6 +1,7 @@
 import React from 'react';
 import { supabaseAdmin } from '../../lib/supabase/admin';
 import type { Workspace, MarketingPost } from '../../lib/marketing/types';
+import { hydrateNaverChannels } from '../../lib/agents/naverChannels';
 import DashboardClient from './DashboardClient';
 
 interface PageProps {
@@ -137,7 +138,7 @@ export default async function DashboardPage({ searchParams }: PageProps) {
       throw postsError;
     }
 
-    posts = (fetchedPosts || []) as MarketingPost[];
+    posts = ((fetchedPosts || []) as MarketingPost[]).map((post) => hydrateNaverChannels(post));
 
     // 3. 사이드바 전환용 전체 워크스페이스 목록 조회
     const { data: fetchedWorkspaces, error: allWError } = await supabaseAdmin

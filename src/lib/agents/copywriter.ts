@@ -13,7 +13,10 @@ import {
   inspectBlogBodies,
   isSponsorshipExplicitlyTrue,
   finalizeBlogBody,
+  countCharsNoSpace,
+  GUIDE_MIN_CHARS,
 } from './blogPipeline';
+import { resolvePublicUrl, stripPlaceholderUrls } from '../media/placeholderUrl';
 
 /**
  * 카피라이터 에이전트 2 (Copywriter)
@@ -60,25 +63,25 @@ export async function runCopywriter(params: {
     case '사례경고형':
       toneGuideline = `
 - **사례경고형 스타일 (카드·숏폼·스레드만):** 실제 발생하기 쉬운 실수나 오해를 짧게 짚으십시오. 프로필에 없는 실패 사례를 지어내지 마십시오.
-- seo_content와 naver_content에는 이 톤의 경고 도입을 쓰지 말고, 고정 구조를 따르십시오.
+- seo_content, naver_content, naver_cafe_content에는 이 톤의 경고 도입을 쓰지 말고, 채널별 고정 구조를 따르십시오.
 `;
       break;
     case '체크리스트형':
       toneGuideline = `
 - **체크리스트형 스타일 (카드·숏폼·스레드만):** 프로필에 있는 확인 포인트를 짧은 항목으로 정리할 수 있습니다.
-- seo_content와 naver_content에는 1·2·3 체크리스트를 쓰지 말고, 고정 구조를 따르십시오.
+- seo_content는 가이드 필수 H2 구조를 따르고, naver_content와 naver_cafe_content는 각 채널 분량·톤을 따르십시오.
 `;
       break;
     case 'Q&A형':
       toneGuideline = `
 - **Q&A형 스타일 (카드·숏폼·스레드만):** 타겟이 물을 법한 질문에 프로필 사실로만 답하십시오.
-- seo_content와 naver_content는 질문형 도입과 Q&A 소제목을 쓰지 말고, 고정 구조를 따르십시오.
+- seo_content만 FAQ Q/A를 쓰고, 도입은 질문으로 시작하지 마십시오. 카페 원고는 커뮤니티 질문형 톤을 허용합니다.
 `;
       break;
     case '실제후기형':
       toneGuideline = `
 - **실제후기형 스타일 (카드·숏폼·스레드만):** 프로필과 사진 facts에 있는 특징만 담백하게 전하십시오. 가상 후기나 전후 대비를 만들지 마십시오.
-- seo_content와 naver_content에도 같은 사실만 쓰고, 고정 구조를 따르십시오.
+- seo_content, naver_content, naver_cafe_content에도 같은 사실만 쓰고, 채널별 구조를 따르십시오.
 `;
       break;
   }
@@ -95,13 +98,16 @@ export async function runCopywriter(params: {
    - 기존의 B2B 스타트업 마케팅 전용 페르소나나 "광고비 가성비 마케팅", "유기적 마케팅(Organic Marketing)", "자율형 AI 에이전트 마케터", "10배 트래픽 폭발", "스마트 시대가 열렸습니다" 같은 상투적이고 하드코딩된 로봇 같은 문구는 **모두 완전히 삭제하고 단 한 번도 삽입하지 마십시오**.
    - 오직 사용자가 입력한 브랜드 데이터(브랜드명: ${workspace.name}, 업종: ${workspace.industry}, 타겟 고객: ${workspace.target_audience}, 가치 제안: ${workspace.value_proposition})에 입각하여 해당 타겟 독자가 실제로 흥미를 가질 만한 실생활 주제와 관점으로만 글을 집필하십시오.
 
-2. **블로그/가이드 고정 구조**:
+2. **채널별 원고 구조**:
 ${BLOG_STRUCTURE_PROMPT_RULES}
 ${BLOG_FEW_SHOT_EXAMPLES}
 
 3. **분량**:
-   - \`seo_content\`와 \`naver_content\`는 한 줄 결론, 특징 2~3개, 방문 전 참고 1줄, 공식 링크로 끝냅니다.
-   - 프로필에 없는 이론·사례·체크리스트로 1,500자를 채우지 마십시오.
+   - \`seo_content\`는 공백 제외 1,200~1,800자.
+   - \`naver_content\`는 공백 제외 1,000~1,800자.
+   - \`naver_cafe_content\`는 공백 제외 400~800자이며 블로그 본문을 복사하지 마십시오.
+   - 프로필에 없는 효능·가격·완치·후기로 분량을 채우지 마십시오.
+   - 공식 URL이 없거나 example.com이면 링크 문장 자체를 쓰지 마십시오. 현재 공식 URL: ${resolvePublicUrl(workspace.target_url) || '(없음)'}.
 
 4. **번역투 및 AI 클리셰 완전 금지**:
    - 절대 사용하지 말아야 할 부자연스러운 문구: "~하는 시대가 열렸습니다", "~를 권장해 드립니다", "~의 비밀을 누설해 드립니다", "~첫걸음으로", "革新(혁신)", "압도적", "완벽한 솔루션", "마법 같은", "혁신적인", "획기적인", "비약적인" 등.
@@ -153,17 +159,21 @@ ${BLOG_FEW_SHOT_EXAMPLES}
     - 글 중간이나 마지막에 "아래 링크에서", "링크를 통해", "자세한 정보는", 프로필 특장점 원문 재인용 같은 CTA 문장을 넣지 마십시오.
     - 본문 마지막에는 공식 URL만 남기고, 전환 안내는 페이지 하단 CTA에만 맡기십시오.
 
-12. **네이버 블로그 및 카페 전용 원고 특별 규칙 (naver_title, naver_content)**:
-    - **절대 마크다운 문법 사용 금지:** \`naver_title\` 및 \`naver_content\` 필드를 기입할 때는 마크다운 기호(\`#\`, \`##\`, \`###\`, \`**\`, \`__\`, \`---\`, \`*\`, \`-\`, \`[텍스트](URL)\`)를 단 하나도 사용하지 마십시오. 완전한 순수 텍스트로만 나와야 합니다.
-    - **구조:** 소제목 번호 목록을 만들지 마십시오. 한 줄 결론, 특징 2~3개, 방문 전 참고 1줄, 공식 URL 순서로만 쓰십시오.
-    - **링크 표기:** 마크다운 링크 문법 \`[텍스트](URL)\` 사용을 철저히 배제하고, URL 주소(\`${workspace.target_url}\`)를 마지막 줄에 단독으로 표기하십시오.
+12. **네이버 블로그와 카페 원고 분리 (naver_title/naver_content vs naver_cafe_title/naver_cafe_content)**:
+    - 블로그와 카페는 제목·본문·문장 호흡을 완전히 다르게 쓰십시오. 한쪽을 복사하거나 줄여 쓰지 마십시오.
+    - **절대 마크다운 문법 사용 금지:** 네이버 필드에는 마크다운 기호(\`#\`, \`##\`, \`###\`, \`**\`, \`__\`, \`---\`, \`*\`, \`-\`, \`[텍스트](URL)\`)를 쓰지 마십시오.
+    - 블로그는 소제목을  plain 텍스트 한 줄로 두고, 정보형 구어체로 1,000자 이상 쓰십시오.
+    - 카페는 지역 커뮤니티에 정보를 나누는 짧은 글로 400~800자만 쓰십시오.
+    - 실제 공식 URL이 있을 때만 마지막 줄에 단독 표기하고, example.com은 절대 쓰지 마십시오.
 
 13. **카드뉴스 1번 표지 헤드라인 (블로그 제목 복붙 금지)**:
     - \`card_slides[0].title\`(1번 표지)은 SEO/블로그 긴 제목(\`seo_title\`)을 그대로 넣지 마십시오.
     - 반드시 **공백 포함 22자 이내**의 핵심만 남긴 2줄 요약 헤드라인으로 작성하십시오. 줄바꿈(\\n)으로 2줄을 나눠도 됩니다.
     - 예: "전세 만기 전\\n꼭 확인할 특약" (공백 포함 22자 이내). 2~5번 슬라이드 제목도 공백 포함 22자를 넘기지 마십시오.
-    - 각 슬라이드 \`evidence\`에는 제목·부제 아래 넣을 **한 줄 근거**를 쓰십시오. 워크스페이스 가치 제안·업종에 실제로 적힌 영업시간, 좌석, 메뉴 특징만 사용하고, 없으면 빈 문자열로 두십시오. 프로필에 없는 시간·좌석 수·메뉴명을 만들지 마십시오.
-    - "핵심 요약 & 실천하기" 아웃트로 카드와 빈 POINT 장은 만들지 마십시오. 슬라이드는 표지와 본문 장면만 남기십시오.
+    - 2~3번 슬라이드 \`description\`은 반드시 2~3줄이며, 각 줄은 \`소제목|완성된 설명 문장\` 형식입니다. "초진 문진 후", "맞춤 치료 진행"처럼 제목을 조각내 반복하지 마십시오.
+    - 각 슬라이드 \`evidence\`에는 하단 요약 바에 넣을 **한 줄 근거**를 쓰십시오. 워크스페이스 가치 제안·업종에 실제로 적힌 영업시간, 좌석, 메뉴 특징만 사용하고, 없으면 빈 문자열로 두십시오.
+    - 재활·병원 업종에서는 거실, 소파, 퇴근 후 홈케어, 골반 자가진단처럼 진료 맥락과 무관한 장면을 쓰지 마십시오.
+    - "핵심 요약 & 실천하기" 아웃트로 카드와 빈 POINT 장은 만들지 마십시오. 슬라이드는 표지, 정보 2장, 운영 안내 1장입니다.
 
 14. **업체 정보 우선순위 고정 및 사용자 사진 결합 가이드**:
     - 만약 사용자가 촬영하여 업로드한 사진 정보가 첨부되거나 분석된 경우에도, **반드시 현재 워크스페이스에 등록된 업체 정보(브랜드명, 업종, 핵심 서비스, 타겟 고객, CTA URL)를 최우선 중심 주제이자 핵심 줄기**로 삼아 원고를 집필하십시오.
@@ -194,6 +204,7 @@ ${criticFeedback}
 - 이전 SEO 원고: ${previousDraft?.seo_content || '(없음)'}
 - 이전 스레드: ${previousDraft?.threads_body || '(없음)'}
 - 이전 네이버 원고: ${previousDraft?.naver_content || '(없음)'}
+- 이전 카페 원고: ${previousDraft?.naver_cafe_content || '(없음)'}
 `;
   }
 
@@ -244,7 +255,7 @@ ${revisionSection}
             responseMimeType: 'application/json',
             responseSchema: CopywriterGeminiSchema,
             temperature: 0.7, // 신뢰성과 유연성의 밸런스
-            maxOutputTokens: 8192,
+            maxOutputTokens: 12288,
           },
         });
         if (response && response.text) {
@@ -283,6 +294,12 @@ ${revisionSection}
     if (result.naver_content) {
       result.naver_content = sanitizeNaverText(result.naver_content);
     }
+    if (result.naver_cafe_title) {
+      result.naver_cafe_title = sanitizeNaverText(result.naver_cafe_title);
+    }
+    if (result.naver_cafe_content) {
+      result.naver_cafe_content = sanitizeNaverText(result.naver_cafe_content);
+    }
 
     result.seo_content = finalizeBlogBody({
       text: result.seo_content || '',
@@ -300,10 +317,26 @@ ${revisionSection}
       industry: workspace.industry,
       mode: 'naver',
     });
+    result.naver_cafe_content = finalizeBlogBody({
+      text: result.naver_cafe_content || '',
+      targetUrl: workspace.target_url,
+      sponsored,
+      valueProposition: workspace.value_proposition,
+      industry: workspace.industry,
+      mode: 'cafe',
+    });
+    result.seo_content = stripPlaceholderUrls(result.seo_content);
+    result.naver_content = stripPlaceholderUrls(result.naver_content);
+    result.naver_cafe_content = stripPlaceholderUrls(result.naver_cafe_content);
+
+    if (countCharsNoSpace(result.seo_content) < GUIDE_MIN_CHARS) {
+      console.warn('[COPYWRITER] Guide draft is shorter than 1200 chars after finalize.');
+    }
 
     let styleReport = inspectBlogBodies({
       seoContent: result.seo_content,
       naverContent: result.naver_content,
+      cafeContent: result.naver_cafe_content,
       targetUrl: workspace.target_url,
       sponsored,
       industry: workspace.industry,
@@ -324,7 +357,12 @@ ${revisionSection}
           .split(/[\s,./·]+/)
           .filter((token) => token.length >= 2)
           .some((token) => profile.includes(token));
-        return { ...slide, evidence: grounded ? evidence.slice(0, 28) : '' };
+        return {
+          ...slide,
+          title: stripPlaceholderUrls(slide.title || ''),
+          description: stripPlaceholderUrls(slide.description || ''),
+          evidence: grounded ? evidence.slice(0, 28) : '',
+        };
       });
     }
     if (result.card_slides) {

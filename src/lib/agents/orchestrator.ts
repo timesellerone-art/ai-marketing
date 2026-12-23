@@ -11,6 +11,8 @@ import {
   blogStyleWarning,
   finalizeBlogBody,
 } from './blogPipeline';
+import { packNaverContent, unpackNaverChannels } from './naverChannels';
+import { stripPlaceholderUrls } from '../media/placeholderUrl';
 
 /**
  * 자율 마케팅 통합 오케스트레이터 (Orchestrator)
@@ -129,6 +131,8 @@ export async function runMarketingOrchestrator(
         short_script: copywritingResult.short_script,
         naver_title: copywritingResult.naver_title,
         naver_content: copywritingResult.naver_content,
+        naver_cafe_title: copywritingResult.naver_cafe_title,
+        naver_cafe_content: copywritingResult.naver_cafe_content,
         category_tags: copywritingResult.category_tags,
       }, { photoAnalysis });
 
@@ -167,10 +171,22 @@ export async function runMarketingOrchestrator(
       industry: profileWorkspace?.industry,
       mode: 'naver',
     });
+    currentDraft.naver_cafe_content = finalizeBlogBody({
+      text: currentDraft.naver_cafe_content || unpackNaverChannels(currentDraft).cafeBody,
+      targetUrl: profileWorkspace?.target_url,
+      sponsored,
+      valueProposition: profileWorkspace?.value_proposition,
+      industry: profileWorkspace?.industry,
+      mode: 'cafe',
+    });
+    currentDraft.seo_content = stripPlaceholderUrls(currentDraft.seo_content || '');
+    currentDraft.naver_content = stripPlaceholderUrls(currentDraft.naver_content || '');
+    currentDraft.naver_cafe_content = stripPlaceholderUrls(currentDraft.naver_cafe_content || '');
 
     const finalBlogReport = inspectBlogBodies({
       seoContent: currentDraft.seo_content,
       naverContent: currentDraft.naver_content,
+      cafeContent: currentDraft.naver_cafe_content,
       targetUrl: profileWorkspace?.target_url,
       sponsored,
       industry: profileWorkspace?.industry,
@@ -206,7 +222,11 @@ export async function runMarketingOrchestrator(
         card_slides: savedSlides,
         short_script: currentDraft.short_script,
         naver_title: currentDraft.naver_title,
-        naver_content: currentDraft.naver_content,
+        naver_content: packNaverContent(
+          currentDraft.naver_content || '',
+          currentDraft.naver_cafe_title || currentDraft.naver_title || '',
+          currentDraft.naver_cafe_content || ''
+        ),
         category_tags: currentDraft.category_tags,
         critic_score: currentScore,
         critic_feedback: currentFeedback,

@@ -57,7 +57,7 @@ export async function attachAiMagazineBackgrounds(params: {
     }
 
     const prompt = prompts[i] || buildFallbackPrompt(industry, slide.title, topic, i);
-    const fallbackUrl = resolvePriorityPhoto({ industry, slotIndex: 0 }).url;
+    const fallbackUrl = resolvePriorityPhoto({ industry, slotIndex: 0, allowStockPhoto: false }).url;
     try {
       const buffer = await generateSignageSafeSquare(ai, prompt, slide.title, topic);
       if (!buffer) {
@@ -215,7 +215,7 @@ function ensureNoTextClause(prompt: string): string {
 const CLINIC_SLOT_SCENES = [
   'a calm consultation room with warm wood furniture, plants, and two chairs facing each other, no medical equipment',
   'an indoor stretching or rehab exercise on a mat, casual athletic clothes, no clinic chair and no surgical setting',
-  'a warmly lit interior with plants, wood textures, and soft daylight, no hospital corridor',
+  'a calm rehab consultation desk with a notebook and chair, no living room, no sofa, no hospital corridor',
   'a close-up of a notebook and pen on a wooden table, no readable text and no medical tools',
 ];
 

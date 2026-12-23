@@ -121,8 +121,8 @@ export function textHitsBlacklist(text: string): boolean {
   return STOCK_VIDEO_BLACKLIST.some((term) => hasTerm(haystack, term));
 }
 
-export function hitLooksUnsafe(tags: string, query = ''): boolean {
-  return stockTagsLookUnsafe(tags, query) || textHitsBlacklist(`${tags} ${query}`);
+export function hitLooksUnsafe(tags: string, query = '', industry?: string | null): boolean {
+  return stockTagsLookUnsafe(tags, query, industry) || textHitsBlacklist(`${tags} ${query}`);
 }
 
 export function hookLooksWeak(tags: string, industry?: string | null): boolean {
@@ -133,7 +133,7 @@ export function hookLooksWeak(tags: string, industry?: string | null): boolean {
 
 export function scoreStockHit(tags: string, industry: string | null | undefined, preferHook: boolean): number {
   const haystack = (tags || '').toLowerCase();
-  if (hitLooksUnsafe(haystack)) return -100;
+  if (hitLooksUnsafe(haystack, '', industry)) return -100;
   if (!stockHitMeetsAllowlist(haystack, industry)) return -20;
   if (preferHook && hookLooksWeak(haystack, industry)) return -50;
   return scoreAllowlistedStockHit(haystack, industry);

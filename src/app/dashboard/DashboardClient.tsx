@@ -7,6 +7,8 @@ import AIChatWidget from './AIChatWidget';
 import { generateBrowserShortVideo } from '../../lib/media/browserVideoMaker';
 import { fillMissingSceneImageUrls, isUserUploadedImageUrl } from '../../lib/media/sceneImageFallbacks';
 import { finalizeBlogBody, isSponsorshipExplicitlyTrue } from '../../lib/agents/blogPipeline';
+import { unpackNaverChannels } from '../../lib/agents/naverChannels';
+import { resolvePublicUrl, stripPlaceholderUrls } from '../../lib/media/placeholderUrl';
 import { visibleCardImageUrls } from '../../lib/media/cardDisplay';
 import {
   DEFAULT_VOICE_PERSONA,
@@ -195,15 +197,27 @@ export default function DashboardClient({ workspace, initialPosts }: DashboardCl
   const [modalTab, setModalTab] = useState<'blog' | 'cafe' | 'images' | 'short_form'>('blog');
   const [copiedField, setCopiedField] = useState<string | null>(null);
   const sponsored = isSponsorshipExplicitlyTrue(currentWorkspace as unknown as Record<string, unknown>);
+  const unpackedChannels = selectedPost ? unpackNaverChannels(selectedPost) : null;
   const displayNaverContent = selectedPost
-    ? finalizeBlogBody({
-        text: selectedPost.naver_content || '',
-        targetUrl: currentWorkspace.target_url,
+    ? stripPlaceholderUrls(finalizeBlogBody({
+        text: unpackedChannels?.blogBody || selectedPost.naver_content || '',
+        targetUrl: resolvePublicUrl(currentWorkspace.target_url),
         sponsored,
         valueProposition: currentWorkspace.value_proposition,
         industry: currentWorkspace.industry,
         mode: 'naver',
-      })
+      }))
+    : '';
+  const displayCafeTitle = unpackedChannels?.cafeTitle || selectedPost?.naver_cafe_title || selectedPost?.naver_title || '';
+  const displayCafeContent = selectedPost
+    ? stripPlaceholderUrls(finalizeBlogBody({
+        text: unpackedChannels?.cafeBody || selectedPost.naver_cafe_content || '',
+        targetUrl: resolvePublicUrl(currentWorkspace.target_url),
+        sponsored,
+        valueProposition: currentWorkspace.value_proposition,
+        industry: currentWorkspace.industry,
+        mode: 'cafe',
+      }))
     : '';
 
   // 숏폼 비디오 합성 상태 (post.id별 맵 구조 저장형)
@@ -415,29 +429,7 @@ export default function DashboardClient({ workspace, initialPosts }: DashboardCl
       let magazineImageUrls: string[] = [];
 
       if (shortMotionStyle === 'stock') {
-        setVideoProgresses(prev => ({ ...prev, [postId]: '실사 스톡 영상 검색 중...' }));
-        try {
-          const stockRes = await fetch('/api/media/stock-video', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              industry: currentWorkspace.industry,
-              topic: selectedPost.topic,
-            }),
-          });
-          const stockData = stockRes.ok ? await stockRes.json() : { urls: [] };
-          const urls: string[] = Array.isArray(stockData?.urls) ? stockData.urls : [];
-          const usedStock = new Set<string>();
-          sceneVideoUrls = scenes.map((_, idx) => {
-            if (uploadedSceneUrls[idx]) return undefined;
-            const nextUrl = urls.find((url) => url && !usedStock.has(url));
-            if (!nextUrl) return undefined;
-            usedStock.add(nextUrl);
-            return nextUrl;
-          });
-        } catch {
-          sceneVideoUrls = scenes.map(() => undefined);
-        }
+        sceneVideoUrls = scenes.map(() => undefined);
       }
 
       if (shortMotionStyle === 'magazine') {
@@ -641,16 +633,6 @@ export default function DashboardClient({ workspace, initialPosts }: DashboardCl
       checkedRadio,
       userChosePhotoMode: userChosePhotoModeRef.current,
     });
-
-    if (payloadStyle === 'user_photo' && usableImageCount === 0) {
-      console.log('[DashboardClient] normalized user_photo -> simple due to 0 photos', {
-        before: { visualStyle: payloadStyle, usableImageCount, selectedStyle, checkedRadio },
-        after: { visualStyle: 'simple', usableImageCount },
-      });
-      payloadStyle = 'simple';
-      syncCardVisualStyle('simple');
-      userChosePhotoModeRef.current = false;
-    }
 
     setIsGenModalOpen(false);
     setLoadingAction('generate');
@@ -1260,7 +1242,7 @@ export default function DashboardClient({ workspace, initialPosts }: DashboardCl
                     <div className="flex justify-between items-center">
                       <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">카페 글 제목</span>
                       <button
-                        onClick={() => handleCopyToClipboard(selectedPost.naver_title || '', 'cafe-title')}
+                        onClick={() => handleCopyToClipboard(displayCafeTitle, 'cafe-title')}
                         className="text-[10px] bg-indigo-600 hover:bg-indigo-700 text-white px-2.5 py-1 rounded font-bold cursor-pointer transition shadow-sm"
                       >
                         {copiedField === 'cafe-title' ? '복사 완료!' : '복사하기'}
@@ -1269,7 +1251,7 @@ export default function DashboardClient({ workspace, initialPosts }: DashboardCl
                     <input
                       type="text"
                       readOnly
-                      value={selectedPost.naver_title || ''}
+                      value={displayCafeTitle}
                       className="w-full bg-slate-50 border border-slate-200 focus:border-indigo-600 rounded-lg px-3.5 py-2 text-xs text-slate-900"
                     />
                   </div>
@@ -1285,7 +1267,7 @@ export default function DashboardClient({ workspace, initialPosts }: DashboardCl
                     <div className="flex justify-between items-center">
                       <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">카페 포스팅 본문 (커뮤니티 바이럴 정보공유형 스타일)</span>
                       <button
-                        onClick={() => handleCopyToClipboard(displayNaverContent, 'cafe-body')}
+                        onClick={() => handleCopyToClipboard(displayCafeContent, 'cafe-body')}
                         className="text-[10px] bg-indigo-600 hover:bg-indigo-700 text-white px-2.5 py-1 rounded font-bold cursor-pointer transition shadow-sm"
                       >
                         {copiedField === 'cafe-body' ? '복사 완료!' : '복사하기'}
@@ -1294,7 +1276,7 @@ export default function DashboardClient({ workspace, initialPosts }: DashboardCl
                     <textarea
                       readOnly
                       rows={8}
-                      value={displayNaverContent}
+                      value={displayCafeContent}
                       className="w-full bg-slate-50 border border-slate-200 focus:border-indigo-600 rounded-lg px-3.5 py-2 text-xs text-slate-900 font-mono resize-none leading-relaxed"
                     />
                   </div>
@@ -1864,8 +1846,8 @@ export default function DashboardClient({ workspace, initialPosts }: DashboardCl
                 <div className="space-y-2">
                   <input type="hidden" name="manualCardVisualStyle" value={cardVisualStyle === 'user_photo' ? 'user_photo' : 'simple'} />
                   {[
-                    { id: 'simple' as const, label: '📝 기본 카드뉴스', desc: '표지는 업로드 사진 또는 장르 허용 실사를 쓰고, 없으면 에디토리얼 타이포 카드로 만듭니다. (기본값)' },
-                    { id: 'user_photo' as const, label: '📸 내 사진 직접 첨부 (매장·시공)', desc: '올린 사진이 있으면 표지에 쓰고, 없어도 에디토리얼 카드로 생성합니다.' },
+                    { id: 'simple' as const, label: '기본 카드뉴스(사진 없으면 매거진 표지)', desc: '업로드 사진이 있으면 표지에 쓰고, 없으면 스톡 사진 없이 딥 컬러 매거진 표지로 만듭니다.' },
+                    { id: 'user_photo' as const, label: '내 사진 직접 첨부(업로드 없으면 에디토리얼 전용)', desc: '업로드 사진이 있으면 표지에 씁니다. 업로드가 없으면 스톡 사진을 쓰지 않고 에디토리얼 카드만 만듭니다.' },
                   ].map((mode) => {
                     const selected = cardVisualStyle === mode.id;
                     return (

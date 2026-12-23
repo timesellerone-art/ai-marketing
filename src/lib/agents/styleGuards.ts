@@ -264,7 +264,8 @@ export function formatGuardReport(report: StyleGuardReport): string {
 
 export const COMMON_STYLE_PROMPT_RULES = `
 15. **전 채널 공통 문체 가드 (블로그·카드뉴스·숏폼 동일 적용)**:
-   - seo_content, naver_content, threads_body, card_slides(title/description), short_script(narration/subtitle/caption/hook_variants) 모두 같은 규칙을 따르십시오.
+   - seo_content, naver_content, naver_cafe_content, threads_body, card_slides(title/description), short_script(narration/subtitle/caption/hook_variants) 모두 같은 규칙을 따르십시오.
+   - 본문·카드·가이드 어디에도 https://example.com 같은 더미 링크를 넣지 마십시오. 실제 URL이 없으면 링크 블록을 생략하십시오.
    - 금지 표현: "~해줍니다", "~해 줍니다", "~주었습니다", "~해주었습니다", "~랍니다", "~되었답니다", "공유해 드립니다", "자아내기에 충분", "~어떨까요?", "힐링 요소", "매력 포인트", "~하셨나요?", "~적 있으신가요?", "잘 아실 겁니다", "~좋아요.", "~입니다." 남발, 안내 방송 톤.
    - 병원·클리닉·부동산·법률·세무에서는 실제 경험이 아닌 1인칭 후기("저 역시", "받고 나니", "한결 가벼워지는")와 확정 효능·가격·수익 표현을 쓰지 마십시오.
    - 같은 종결어미를 2문장 연속으로 반복하지 마십시오.

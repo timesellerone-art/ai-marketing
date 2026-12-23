@@ -6,6 +6,7 @@ import type { Workspace, MarketingPost, CardSlide } from '../../../../lib/market
 import { resolveIndustryCta } from '../../../../lib/marketing/industryCta';
 import { finalizeBlogBody, isSponsorshipExplicitlyTrue } from '../../../../lib/agents/blogPipeline';
 import { visibleCardImageUrls } from '../../../../lib/media/cardDisplay';
+import { resolvePublicUrl, stripPlaceholderUrls } from '../../../../lib/media/placeholderUrl';
 
 interface PageProps {
   params: Promise<{
@@ -41,18 +42,22 @@ function parseInlineMarkdown(text: string): React.ReactNode[] {
         </strong>
       );
     } else {
-      // 마크다운 링크 ([label](url))
-      parts.push(
-        <a
-          key={matchIndex}
-          href={match[4]}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="text-indigo-600 hover:text-indigo-800 underline font-semibold transition"
-        >
-          {match[3]}
-        </a>
-      );
+      const href = resolvePublicUrl(match[4]);
+      if (href) {
+        parts.push(
+          <a
+            key={matchIndex}
+            href={href}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-indigo-600 hover:text-indigo-800 underline font-semibold transition"
+          >
+            {match[3]}
+          </a>
+        );
+      } else {
+        parts.push(match[3]);
+      }
     }
 
     currentIndex = tokenRegex.lastIndex;
@@ -200,6 +205,25 @@ function MarkdownBody({
         </li>
       );
       listText += ' ' + itemText;
+    } else if (/^Q[\d.]*\s*[.:：]/.test(trimmed) || /^A[\d.]*\s*[.:：]/.test(trimmed)) {
+      flushList(`list-before-faq-${idx}`);
+      const isQuestion = /^Q/.test(trimmed);
+      blocks.push({
+        type: 'quote',
+        text: trimmed,
+        element: (
+          <div
+            key={`faq-${idx}`}
+            className={`rounded-2xl border px-5 py-4 mb-3 ${
+              isQuestion ? 'border-slate-200 bg-slate-50' : 'border-indigo-100 bg-indigo-50/60'
+            }`}
+          >
+            <p className={`text-base leading-relaxed ${isQuestion ? 'font-bold text-slate-900' : 'text-slate-700'}`}>
+              {parseInlineMarkdown(trimmed)}
+            </p>
+          </div>
+        )
+      });
     } else if (trimmed.startsWith('> ')) {
       flushList(`list-before-quote-${idx}`);
       blocks.push({
@@ -344,7 +368,9 @@ function CtaBanner({
   postId: string;
   industry?: string;
 }) {
-  const trackingUrl = `/api/track/click?post_id=${postId}&target_url=${encodeURIComponent(targetUrl)}`;
+  const publicUrl = resolvePublicUrl(targetUrl);
+  if (!publicUrl) return null;
+  const trackingUrl = `/api/track/click?post_id=${postId}&target_url=${encodeURIComponent(publicUrl)}`;
   const cta = resolveIndustryCta(industry);
 
   return (
@@ -424,7 +450,7 @@ export default async function GuidePostPage({ params }: PageProps) {
     'author': {
       '@type': 'Organization',
       'name': castWorkspace.name,
-      'url': castWorkspace.target_url,
+      'url': resolvePublicUrl(castWorkspace.target_url) || undefined,
     },
     'publisher': {
       '@type': 'Organization',
@@ -465,7 +491,7 @@ export default async function GuidePostPage({ params }: PageProps) {
             ))}
           </div>
 
-          <h1 className="text-3xl sm:text-4xl font-extrabold text-slate-900 tracking-tight leading-tight mb-6 break-words">
+          <h1 className="text-3xl sm:text-4xl font-extrabold text-slate-900 tracking-tight leading-tight mb-6 break-keep">
             {castPost.seo_title}
           </h1>
 
@@ -491,17 +517,17 @@ export default async function GuidePostPage({ params }: PageProps) {
         <div className="p-8 sm:p-12 overflow-x-hidden break-words">
           {castPost.seo_content ? (
             <MarkdownBody
-              content={finalizeBlogBody({
+              content={stripPlaceholderUrls(finalizeBlogBody({
                 text: castPost.seo_content,
-                targetUrl: castWorkspace.target_url,
+                targetUrl: resolvePublicUrl(castWorkspace.target_url),
                 sponsored: isSponsorshipExplicitlyTrue(castWorkspace as unknown as Record<string, unknown>),
                 valueProposition: castWorkspace.value_proposition,
                 industry: castWorkspace.industry,
                 mode: 'guide',
-              })}
+              }))}
               brandName={castWorkspace.name}
               valueProposition={castWorkspace.value_proposition}
-              targetUrl={castWorkspace.target_url}
+              targetUrl={resolvePublicUrl(castWorkspace.target_url)}
               postId={castPost.id}
               industry={castWorkspace.industry}
               cardImages={visibleCards}

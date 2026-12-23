@@ -3,6 +3,7 @@ import { publishToThreads } from './threadsPublisher';
 import { publishToInstagram } from './instagramPublisher';
 import { publishShortForm } from './shortFormPublisher';
 import type { MarketingPost, Workspace } from '../marketing/types';
+import { unpackNaverChannels } from '../agents/naverChannels';
 
 /**
  * SNS 배포 오케스트레이터 (Publish Orchestrator)
@@ -91,7 +92,8 @@ export async function runPublishOrchestrator(): Promise<{
       if (post.card_image_urls && post.card_image_urls.length > 0) {
         console.log(`[PUBLISH ORCHESTRATOR] Publishing to Instagram for post ${post.id}...`);
         // 본문에 SEO 가이드 사이트 안내 덧붙임
-        const instagramCaption = `${post.seo_title || post.topic}\n\n${post.naver_content?.substring(0, 150)}...\n\n가이드 보러가기: ${seoGuideUrl}`;
+        const blogBody = unpackNaverChannels(post).blogBody;
+        const instagramCaption = `${post.seo_title || post.topic}\n\n${blogBody.substring(0, 150)}...\n\n가이드 보러가기: ${seoGuideUrl}`;
 
         const instagramResult = await publishToInstagram({
           workspaceId: post.workspace_id,

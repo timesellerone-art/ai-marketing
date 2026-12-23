@@ -975,8 +975,8 @@ function drawEditorialStill(
 ) {
   const mood = genreMood(industry);
   const grad = ctx.createLinearGradient(0, 0, 0, height);
-  grad.addColorStop(0, mood.background);
-  grad.addColorStop(1, mood.backgroundAlt);
+  grad.addColorStop(0, mood.cover);
+  grad.addColorStop(1, mood.background);
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, width, height);
   ctx.strokeStyle = mood.line;

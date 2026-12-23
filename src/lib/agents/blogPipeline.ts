@@ -4,6 +4,7 @@
  */
 
 import { resolveIndustryFamily } from './styleGuards';
+import { resolvePublicUrl, stripPlaceholderUrls, textHasPlaceholderUrl } from '../media/placeholderUrl';
 
 export const BLOG_STYLE_WARNING_MARK = '[문체 경고]';
 
@@ -113,34 +114,46 @@ export const BLOG_FEW_SHOT_EXAMPLES = `
 안내는 프로필에 적힌 범위만 다룹니다.
 준비물은 공식 페이지에 나온 것만 보면 돼요.
 방문 전에는 운영 시간만 한 번 더 확인하세요.
-https://example.com/guide
 """
 한 문단 안에서 같은 종결어미를 반복하지 말고, 짧은 구어 문장으로만 쓰십시오.
 `;
 
+export const GUIDE_MIN_CHARS = 1200;
+export const BLOG_MIN_CHARS = 1000;
+export const CAFE_MIN_CHARS = 400;
+export const CAFE_MAX_CHARS = 800;
+
+export function countCharsNoSpace(text: string): number {
+  return (text || '').replace(/\s+/g, '').length;
+}
+
 export const BLOG_STRUCTURE_PROMPT_RULES = `
-### 네이버 블로그·가이드 원고 고정 구조 (seo_content, naver_content)
-톤앤매너가 체크리스트형·Q&A형·사례경고형·실제후기형이어도, 블로그/가이드 본문은 아래 순서만 따르십시오. 5단계 도입, 공감 질문, 자가진단, 1·2·3 체크리스트는 쓰지 마십시오.
+### SEO 가이드 원고 (seo_content)
+공백 제외 1,200~1,800자로 정보형 가이드를 쓰십시오. 4줄 요약으로 끝내지 마십시오.
+필수 구조:
+1. 도입 — 지역명 + 업종 + 방문 전 핵심 안내. 질문·인사로 시작하지 마십시오.
+2. ## 증상/고민 체크 포인트 — 업종에 맞는 확인 항목. 의료는 내원 전 확인할 불편 포인트만 쓰고, 집에서 하는 자가진단·거실 스트레칭 같은 엉뚱한 장면은 쓰지 마십시오.
+3. ## 진행 절차 — 프로필에 있는 실제 진행 순서만. 예: 초진 문진 → 맞춤 치료 → 1인 치료실 운영.
+4. ## 방문 전 확인사항 — 프로필에 있는 평일·야간·요일, 위치·접근성만.
+5. ## 자주 묻는 질문 — Q/A 3개. 각 항목은 "Q. ..." 다음 줄에 "A. ..." 형식.
+실제 공식 URL이 있을 때만 마지막에 링크를 넣고, example.com 같은 더미 주소는 절대 쓰지 마십시오.
 
-순서:
-1. 한 줄 결론/상황 — 업종과 주제에 맞는 사실 한 줄. 질문으로 시작하지 마십시오.
-2. 실제 특징 2~3개 — 프로필(브랜드명, 업종, 타겟, 가치 제안)과 사진 facts에 실제로 적힌 내용만, 짧은 문장으로.
-3. 방문 전 참고 1줄 — 프로필에 있는 시간·위치·예약·준비물처럼 가기 전에 볼 한 줄. 없으면 프로필에 있는 확인 포인트만 한 줄.
-4. 공식 링크 — target_url.
+### 네이버 블로그 원고 (naver_title, naver_content)
+공백 제외 1,000~1,800자. 소제목은  plain 한 줄로 쓰고 마크다운 기호는 쓰지 마십시오.
+친근한 구어체, 검색 키워드를 문장 안에 자연스럽게 넣으십시오. 카페 원고와 제목·문장·구성을 다르게 쓰십시오.
 
-금지:
-- "~적 있으신가요?", "잘 아실 겁니다", "안녕하세요", "오늘은 ~ 알아보겠습니다" 같은 질문·인사·교과서형 도입.
-- 번호 목록, 체크리스트, Q&A 소제목, 추상 이론, 업종 일반론.
-- 프로필과 사진 facts에 없는 가격, 효능, 후기, 좌석 수, 메뉴명, 시간, 할인, 보장.
-- 카페·병원·법률·부동산·쇼핑몰 등 업종과 무관하게, 없는 정보를 채워 분량을 늘리지 마십시오.
+### 네이버 카페 원고 (naver_cafe_title, naver_cafe_content)
+공백 제외 400~800자. 지역 커뮤니티 정보 공유·경험 질문형 톤. 블로그 원고를 줄이거나 복사하지 마십시오.
+마크다운 금지. 실제 URL이 있을 때만 마지막 줄에 넣으십시오.
 
-분량: 네 덩어리로 끝냅니다. 1,500자를 맞추려고 설명을 늘리지 마십시오.
-seo_content는 가벼운 줄바꿈만 쓰고, 마지막에 공식 링크를 마크다운 링크로 넣어도 됩니다.
-naver_content는 마크다운 없이 쓰고, 마지막 줄에 공식 URL만 단독으로 둡니다.
+공통 금지:
+- 프로필과 사진 facts에 없는 가격, 효능, 후기, 좌석 수, 메뉴명, 시간, 할인, 보장, 완치.
+- 대가성 플래그가 true가 아니면 "소정의 원고료" 문구.
+- https://example.com 등 플레이스홀더 링크.
 `;
 
 export interface BlogStyleIssue {
-  field: 'seo_content' | 'naver_content';
+  field: 'seo_content' | 'naver_content' | 'naver_cafe_content';
   reasons: string[];
 }
 
@@ -262,11 +275,12 @@ export function detectFakeReviews(text: string): string[] {
   return FAKE_REVIEW_PATTERNS.filter((phrase) => haystack.includes(phrase));
 }
 
-export function stripTextbookChecklist(text: string): string {
+export function stripTextbookChecklist(text: string, keepGuideStructure = false): string {
+  if (keepGuideStructure) return (text || '').trim();
   const lines = (text || '').replace(/\r/g, '').split('\n');
   const kept: string[] = [];
   for (const line of lines) {
-    if (/^\s*[1-9][\.\)]\s+/.test(line)) {
+    if (/^\s*[1-9][\.\)]\s+/.test(line) || /^Q[\d.]*\s*[.:：]/.test(line.trim()) || /^A[\d.]*\s*[.:：]/.test(line.trim())) {
       kept.push(line);
       continue;
     }
@@ -276,11 +290,32 @@ export function stripTextbookChecklist(text: string): string {
       .filter(Boolean);
     const safe = (sentences.length ? sentences : [line.trim()]).filter((sentence) => {
       if (!sentence) return false;
-      return !/체크리스트|자가\s*진단|첫째[,，]|둘째[,，]|셋째[,，]|이 중 두 가지|두 가지 이상/.test(sentence);
+      return !/자가\s*진단|첫째[,，]|둘째[,，]|셋째[,，]|이 중 두 가지|두 가지 이상/.test(sentence);
     });
     if (safe.length) kept.push(safe.join(' '));
   }
   return kept.join('\n').trim();
+}
+
+export function stripClinicOfftopicCopy(text: string, industry?: string | null): string {
+  const family = resolveIndustryFamily(industry);
+  if (family !== 'clinic') return (text || '').trim();
+  return (text || '')
+    .split('\n')
+    .map((line) => {
+      const sentences = line
+        .split(/(?<=다\.|요\.|죠\.|니다\.|예요\.|에요\.|습니다\.|[.!?。])\s+/)
+        .map((sentence) => sentence.trim())
+        .filter(Boolean);
+      const safe = (sentences.length ? sentences : [line.trim()]).filter((sentence) => {
+        if (!sentence) return false;
+        return !/거실|소파|퇴근 후 아늑|골반 자가진단|집에서 하는 자가/.test(sentence);
+      });
+      return safe.join(' ');
+    })
+    .filter((line, idx, arr) => line || (idx > 0 && arr[idx - 1]))
+    .join('\n')
+    .trim();
 }
 
 export function stripUnsafeSentences(text: string, industry?: string | null): string {
@@ -310,18 +345,112 @@ export function finalizeBlogBody(params: {
   sponsored: boolean;
   valueProposition?: string | null;
   industry?: string | null;
-  mode: 'guide' | 'naver';
+  mode: 'guide' | 'naver' | 'cafe';
 }): string {
+  const publicUrl = resolvePublicUrl(params.targetUrl);
   const substituted = substituteBannedPhrases(params.text || '');
   const reviewed = substituteSensitiveReviews(substituted, params.industry);
   const withoutDump = stripDuplicateProfileDump(reviewed, params.valueProposition);
   const withoutCta = stripMidBodyCta(withoutDump);
   const withoutUnsafe = stripUnsafeSentences(withoutCta, params.industry);
-  const withoutChecklist = stripTextbookChecklist(withoutUnsafe);
-  const listed = expandNumberedLists(withoutChecklist);
+  const withoutOfftopic = stripClinicOfftopicCopy(withoutUnsafe, params.industry);
+  const withoutChecklist = stripTextbookChecklist(withoutOfftopic, params.mode === 'guide');
+  const listed = params.mode === 'guide' ? withoutChecklist : expandNumberedLists(withoutChecklist);
   const disclosed = applySponsorshipDisclosure(listed, params.sponsored);
-  const linked = ensureOfficialLink(disclosed, params.targetUrl, params.mode);
-  return formatBlogBlocks(linked, params.targetUrl);
+  const withoutPlaceholders = stripPlaceholderUrls(disclosed);
+  const linked = ensureOfficialLink(withoutPlaceholders, publicUrl, params.mode === 'guide' ? 'guide' : 'naver');
+  if (params.mode !== 'guide') return formatBlogBlocks(linked, publicUrl);
+  try {
+    return ensureGuideMinChars({
+      text: linked.trim(),
+      valueProposition: params.valueProposition,
+      industry: params.industry,
+      targetUrl: publicUrl,
+    });
+  } catch {
+    return linked.trim();
+  }
+}
+
+function guidePadSections(params: {
+  valueProposition?: string | null;
+  industry?: string | null;
+}): string[] {
+  const family = resolveIndustryFamily(params.industry);
+  const profileLine = '프로필에 적힌 안내 범위만 기준으로 확인하면 됩니다.';
+  const checkTitle = family === 'clinic' ? '## 증상/고민 체크 포인트' : '## 방문 전 핵심 체크 포인트';
+  const procedure = family === 'clinic'
+    ? '초진에서는 현재 불편한 부위와 생활 패턴을 먼저 듣고, 이후 안내된 범위 안에서 필요한 확인을 진행합니다. 프로필에 없는 치료 효과나 기간은 단정하지 않습니다.'
+    : '방문 전에는 이용 목적과 확인할 항목을 먼저 정리하고, 안내된 순서대로 진행하면 됩니다. 프로필에 없는 가격·혜택은 새로 적지 않습니다.';
+
+  return [
+    `${checkTitle}\n방문 전에 지금 궁금한 점과 확인할 항목을 짧게 정리해 두면 상담이 수월합니다. ${profileLine} 집에서 단정하는 자가 판단보다, 안내된 방문 전 확인 항목을 기준으로 보는 편이 안전합니다.`,
+    `## 진행 절차\n${procedure} 처음 방문이라면 문진이나 상담에서 현재 상황을 설명하는 순서를 따르면 됩니다. 이후 단계는 공식 안내에 나온 범위만 따르면 됩니다.`,
+    `## 방문 전 확인사항\n운영 요일과 시간, 위치와 접근 방법은 방문 전에 다시 확인하는 편이 좋습니다. 프로필에 없는 야간 진료나 주차 정보는 단정하지 말고, 안내된 위치와 예약·문의 방법만 기준으로 보면 됩니다. ${profileLine}`,
+    `## 자주 묻는 질문\nQ. 처음 방문할 때 무엇을 확인하면 되나요?\nA. 운영 시간, 위치, 예약·문의 방법을 먼저 확인하고 현재 궁금한 점을 짧게 정리하면 됩니다.\n\nQ. 예약 없이 방문해도 되나요?\nA. 방문 전에 예약 가능 여부와 운영 시간을 먼저 확인하는 편이 안전합니다.\n\nQ. 안내는 어디에서 보면 되나요?\nA. 매장 소개와 공식 안내에 나온 위치, 시간, 문의 방법을 기준으로 확인하면 됩니다.`,
+  ];
+}
+
+export function ensureGuideMinChars(params: {
+  text: string;
+  valueProposition?: string | null;
+  industry?: string | null;
+  targetUrl?: string | null;
+}): string {
+  let body = stripPlaceholderUrls(params.text || '').trim();
+  if (countCharsNoSpace(body) >= GUIDE_MIN_CHARS && detectGuideStructure(body).length === 0) {
+    return body;
+  }
+
+  const missing = detectGuideStructure(body);
+  if (missing.length) {
+    const sections = guidePadSections(params);
+    const needed = sections.filter((section) => {
+      const heading = section.split('\n')[0];
+      if (heading.includes('체크')) return missing.some((item) => item.includes('증상') || item.includes('체크'));
+      if (heading.includes('진행')) return missing.some((item) => item.includes('절차'));
+      if (heading.includes('방문 전')) return missing.some((item) => item.includes('방문 전'));
+      if (heading.includes('자주 묻는')) return missing.some((item) => item.includes('FAQ'));
+      return false;
+    });
+    if (needed.length) {
+      body = `${body}\n\n${needed.join('\n\n')}`.trim();
+    }
+    if (missing.includes('FAQ 3개') && !needed.some((section) => section.startsWith('## 자주 묻는'))) {
+      const faq = guidePadSections(params).find((section) => section.startsWith('## 자주 묻는'));
+      if (faq && (body.match(/^Q[\d.]*\s*[.:：]/gm) || []).length < 3) {
+        body = `${body}\n\n${faq}`.trim();
+      }
+    }
+  }
+
+  const fillers = [
+    '방문 전에는 안내된 운영 시간과 위치를 한 번 더 확인하면 이동과 문의가 수월합니다.',
+    '궁금한 점은 공식 안내에 나온 문의 방법으로 먼저 확인하는 편이 좋습니다.',
+    '처음 방문이라면 확인할 항목을 짧게 메모해 두면 상담 순서가 분명해집니다.',
+    '안내에 없는 효과, 가격, 후기는 단정하지 않고 확인된 정보만 기준으로 보면 됩니다.',
+    '위치와 접근 방법은 방문 당일보다 미리 확인해 두는 편이 안전합니다.',
+    '예약이나 문의가 필요하면 안내된 방법으로 운영 시간 안에 확인하면 됩니다.',
+    '상담 전에는 현재 궁금한 점과 방문 목적을 한두 문장으로 정리해 두면 설명이 수월합니다.',
+    '안내 페이지에 나온 주소와 문의 수단이 서로 같은지 방문 전에 맞춰 보면 됩니다.',
+    '운영 요일이 달라질 수 있으니 출발 전에 당일 운영 여부만 다시 확인하면 됩니다.',
+    '처음 방문하는 동선이 낯설다면 안내된 위치 기준으로 이동 방법을 미리 정해 두면 됩니다.',
+    '문의가 필요한 내용은 방문 당일보다 안내된 시간에 먼저 확인하는 편이 안전합니다.',
+    '확인되지 않은 정보는 단정하지 말고, 공식 안내에 적힌 항목만 기준으로 준비하면 됩니다.',
+    '방문 전에 확인할 항목을 체크해 두면 현장에서 빠뜨리는 질문이 줄어듭니다. 안내된 위치, 운영 시간, 예약·문의 방법만 먼저 맞춰 보고 출발하면 됩니다.',
+    '상담에서는 현재 궁금한 점과 방문 목적을 짧게 말하는 순서가 기본입니다. 안내에 없는 결과를 미리 단정하기보다, 확인된 절차와 준비물만 기준으로 보면 됩니다.',
+    '처음 방문이라면 이동 시간과 문의 가능 시간을 함께 적어 두는 편이 좋습니다. 운영 시간이 요일마다 다를 수 있으니 출발 전에 한 번 더 확인하면 됩니다.',
+    '안내에 나온 주소와 실제 이동 경로가 다를 수 있으니, 방문 전에 위치와 접근 방법을 공식 안내 기준으로 다시 맞춰 보면 됩니다.',
+  ];
+  for (const sentence of fillers) {
+    if (countCharsNoSpace(body) >= GUIDE_MIN_CHARS) break;
+    if (!body.includes(sentence)) body = `${body}\n\n${sentence}`.trim();
+  }
+
+  const publicUrl = resolvePublicUrl(params.targetUrl);
+  body = stripPlaceholderUrls(body);
+  if (publicUrl) body = ensureOfficialLink(body, publicUrl, 'guide');
+  return body.trim();
 }
 
 export function detectBlogBannedPhrases(text: string): string[] {
@@ -349,20 +478,31 @@ export function detectQuestionOpener(text: string): boolean {
 
 export function detectTextbookChecklist(text: string): boolean {
   const body = text || '';
-  if (body.includes('체크리스트') || body.includes('자가 진단') || body.includes('자가진단')) {
+  if (body.includes('자가 진단') || body.includes('자가진단')) {
     return true;
   }
-  const numbered = body.match(/^\s*[1-3][\.\)]\s+\S+/gm) || [];
-  return numbered.length >= 2;
+  return false;
+}
+
+export function detectGuideStructure(text: string): string[] {
+  const body = text || '';
+  const missing: string[] = [];
+  if (!/##\s*.*(증상|고민|체크)/.test(body)) missing.push('증상/고민 체크 H2');
+  if (!/##\s*.*(절차|진행)/.test(body)) missing.push('진행 절차 H2');
+  if (!/##\s*.*(방문 전|확인사항)/.test(body)) missing.push('방문 전 확인사항 H2');
+  if (!/##\s*.*(자주 묻는|FAQ)/.test(body)) missing.push('FAQ H2');
+  const questions = body.match(/^Q[\d.]*\s*[.:：]/gm) || [];
+  if (questions.length < 3) missing.push('FAQ 3개');
+  return missing;
 }
 
 export function formatBlogBlocks(text: string, targetUrl?: string | null): string {
-  const url = (targetUrl || '').trim();
+  const url = resolvePublicUrl(targetUrl);
   let body = (text || '').replace(/\r/g, '').trim();
   if (!body) return body;
 
   const existingLines = body.split('\n').map((line) => line.trim()).filter(Boolean);
-  if (existingLines.length >= 4) return existingLines.join('\n');
+  if (existingLines.length >= 3) return existingLines.join('\n');
 
   let linkLine = '';
   if (url && body.includes(url)) {
@@ -386,15 +526,16 @@ export function ensureOfficialLink(
   targetUrl: string | null | undefined,
   mode: 'guide' | 'naver'
 ): string {
-  const url = (targetUrl || '').trim();
-  const body = (text || '').trim();
-  if (!url || body.includes(url)) return body;
+  const url = resolvePublicUrl(targetUrl);
+  const body = stripPlaceholderUrls(text || '').trim();
+  if (!url) return body;
+  if (body.includes(url)) return body;
   if (mode === 'naver') return `${body}\n\n${url}`.trim();
   return `${body}\n\n[공식 안내](${url})`.trim();
 }
 
 export function detectMissingOfficialLink(text: string, targetUrl?: string | null): boolean {
-  const url = (targetUrl || '').trim();
+  const url = resolvePublicUrl(targetUrl);
   if (!url) return false;
   return !(text || '').includes(url);
 }
@@ -402,6 +543,7 @@ export function detectMissingOfficialLink(text: string, targetUrl?: string | nul
 export function inspectBlogBodies(params: {
   seoContent?: string | null;
   naverContent?: string | null;
+  cafeContent?: string | null;
   targetUrl?: string | null;
   sponsored?: boolean;
   industry?: string | null;
@@ -410,9 +552,10 @@ export function inspectBlogBodies(params: {
   const sponsored = params.sponsored === true;
   const family = resolveIndustryFamily(params.industry);
   const sensitiveFamily = family === 'clinic' || family === 'law' || family === 'estate';
-  const fields: Array<{ field: 'seo_content' | 'naver_content'; text: string }> = [
+  const fields: Array<{ field: 'seo_content' | 'naver_content' | 'naver_cafe_content'; text: string }> = [
     { field: 'seo_content', text: params.seoContent || '' },
     { field: 'naver_content', text: params.naverContent || '' },
+    { field: 'naver_cafe_content', text: params.cafeContent || '' },
   ];
 
   const issues: BlogStyleIssue[] = [];
@@ -425,8 +568,29 @@ export function inspectBlogBodies(params: {
       if (!bannedPhrases.includes(phrase)) bannedPhrases.push(phrase);
     }
     if (bans.length) reasons.push(`금지 표현: ${bans.join(', ')}`);
-    if (detectQuestionOpener(item.text)) reasons.push('질문형 도입');
-    if (detectTextbookChecklist(item.text)) reasons.push('교과서식 체크리스트');
+    if (item.field !== 'naver_cafe_content' && detectQuestionOpener(item.text)) reasons.push('질문형 도입');
+    if (item.field === 'seo_content') {
+      const chars = countCharsNoSpace(item.text);
+      if (chars < GUIDE_MIN_CHARS) reasons.push(`가이드 분량 부족(${chars}자)`);
+      const missing = detectGuideStructure(item.text);
+      if (missing.length) reasons.push(`가이드 구조 누락: ${missing.join(', ')}`);
+    }
+    if (item.field === 'naver_content') {
+      const chars = countCharsNoSpace(item.text);
+      if (chars < BLOG_MIN_CHARS) reasons.push(`블로그 분량 부족(${chars}자)`);
+    }
+    if (item.field === 'naver_cafe_content' && item.text) {
+      const chars = countCharsNoSpace(item.text);
+      if (chars < CAFE_MIN_CHARS) reasons.push(`카페 분량 부족(${chars}자)`);
+      if (chars > CAFE_MAX_CHARS + 80) reasons.push(`카페 분량 초과(${chars}자)`);
+      if (item.text.replace(/\s+/g, '') === (params.naverContent || '').replace(/\s+/g, '')) {
+        reasons.push('카페 원고가 블로그와 동일');
+      }
+    }
+    if (textHasPlaceholderUrl(item.text)) reasons.push('플레이스홀더 URL');
+    if (family === 'clinic' && /거실|소파|골반 자가진단|퇴근 후 아늑/.test(item.text)) {
+      reasons.push('의료 업종과 무관한 거실·자가진단 카피');
+    }
     if (detectMissingOfficialLink(item.text, params.targetUrl)) reasons.push('공식 링크 누락');
     if (sensitiveFamily) {
       const reviews = detectFakeReviews(item.text);
@@ -476,7 +640,7 @@ export function buildBlogRewritePrompt(params: {
   photoFacts?: string;
 }): string {
   return `
-아래 가이드/네이버 원고를 고정 구조로 한 번만 다시 쓰십시오. 새 사실을 만들지 마십시오.
+아래 가이드/블로그/카페 원고를 각 채널 구조와 분량에 맞게 한 번만 다시 쓰십시오. 새 사실을 만들지 마십시오.
 
 브랜드명: ${params.brandName}
 업종: ${params.industry}
@@ -503,8 +667,10 @@ ${params.seoContent}
 ${params.naverContent}
 """
 
+이전 naver_cafe_content는 블로그와 다른 400~800자 커뮤니티 글로 다시 쓰십시오.
+
 JSON만 반환하십시오.
-{"seo_content":"...","naver_content":"..."}
+{"seo_content":"...","naver_content":"...","naver_cafe_title":"...","naver_cafe_content":"..."}
 대가성 플래그가 true가 아니면 대가성 고지 문구를 넣지 마십시오.
 허위 1인칭 후기와 확정 효능·가격·수익 표현을 넣지 마십시오.
 `;

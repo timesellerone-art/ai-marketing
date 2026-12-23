@@ -79,7 +79,7 @@ async function searchPixabayVertical(
 
   for (const hit of hits) {
     const tags = String(hit?.tags || '');
-    if (hitLooksUnsafe(tags, safeQuery) || !stockHitMeetsAllowlist(tags, industry)) continue;
+    if (hitLooksUnsafe(tags, safeQuery, industry) || !stockHitMeetsAllowlist(tags, industry)) continue;
     const picked = pickVerticalMp4(hit);
     if (!picked) continue;
     ranked.push({
