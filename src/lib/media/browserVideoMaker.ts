@@ -1,7 +1,8 @@
 import { Muxer, ArrayBufferTarget } from 'mp4-muxer';
 import { formatCoverHeadline } from './coverHeadline';
-import { forceTtsPronunciation, toSubtitleDisplayText } from './ttsPronunciation';
+import { toSubtitleDisplayText } from './ttsPronunciation';
 import { BGM_FADE_OUT_SEC, BGM_MIX_GAIN, resolveBgmSrc } from './bgmPresets';
+import { isPixabayImageUrl, pixabayProxyUrl } from './pixabayImages';
 
 /**
  * 브라우저 자체 숏폼 영상 합성 엔진 (Browser-Side Short Video Maker with TTS Sync)
@@ -159,8 +160,26 @@ export async function generateBrowserShortVideo(options: VideoMakerOptions): Pro
       throw new Error('Canvas 2D Context를 초기화할 수 없습니다.');
     }
 
-    // 5. 9:16 최소 경로: 이미지·카드·실사 폴백 없이 배경+카피+자막만 합성합니다.
-    onProgress?.('숏폼 배경·자막 합성 준비 중...');
+    // 5. Pixabay 이미지 조회 후 씬별 켄 번즈 배경을 준비합니다.
+    onProgress?.('Pixabay 장면 이미지 확인 중...');
+    const pixabayUrls = await fetchPixabaySceneUrls({
+      industry,
+      queries: scenes.map((scene) => scene.visual || scene.subtitle || scene.narration || brandName),
+    });
+    const loadedImages: (HTMLImageElement | null)[] = [];
+    for (let i = 0; i < scenes.length; i++) {
+      const sourceUrl = pixabayUrls[i] || '';
+      if (!sourceUrl) {
+        loadedImages.push(null);
+        continue;
+      }
+      try {
+        loadedImages.push(await loadImageWithTimeout(pixabayProxyUrl(sourceUrl), 8000));
+      } catch (err: any) {
+        console.warn(`[BROWSER VIDEO MAKER] Pixabay image ${i + 1} failed, using bright gradient:`, err?.message || err);
+        loadedImages.push(null);
+      }
+    }
 
     // 6. WebCodecs H.264+AAC MP4 우선, 미지원 시에만 MediaRecorder(video/mp4) 폴백
     const webCodecsConfig = await probeWebCodecsMp4(width, height, fps);
@@ -334,8 +353,6 @@ export async function generateBrowserShortVideo(options: VideoMakerOptions): Pro
       }
     }
 
-    let lastTriggeredSceneIdx = -1;
-
     // 9:16 전용: 장면마다 큰 1줄 카피 + 하단 자막 1줄
     const overallTitle = (
       hookTitle ||
@@ -381,39 +398,22 @@ export async function generateBrowserShortVideo(options: VideoMakerOptions): Pro
         currentSceneIdx = scenes.length - 1;
       }
 
-      const scene = scenes[currentSceneIdx];
       const sceneRange = sceneTimeRanges[currentSceneIdx];
       
       // 현재 활성화된 장면에 진입한 이후 흐른 시간 및 진행율 계산
       const timeInScene = Math.max(0, nowClock - sceneRange.startTime);
+      const progressInScene = Math.min(1.0, timeInScene / Math.max(sceneRange.duration, 0.001));
 
       // 진척도 백분율 피드백
       const percent = Math.floor((frameIndex / totalFrames) * 100);
       onProgress?.(`장면 ${currentSceneIdx + 1}/${scenes.length} 영상 렌더링 중... (${percent}%)`);
-
-      // fallback 브라우저 speechSynthesis 작동 제어 (음성 파일이 존재하지 않는 로컬 폴백 모드인 경우)
-      if (!ttsAudios && currentSceneIdx !== lastTriggeredSceneIdx) {
-        lastTriggeredSceneIdx = currentSceneIdx;
-        if (typeof window !== 'undefined' && window.speechSynthesis) {
-          try {
-            window.speechSynthesis.cancel();
-            const text = forceTtsPronunciation(scene.narration || scene.subtitle);
-            const utterance = new SpeechSynthesisUtterance(text);
-            utterance.lang = 'ko-KR';
-            utterance.rate = 1.0;
-            window.speechSynthesis.speak(utterance);
-          } catch (synthErr) {
-            console.warn('[SPEECH SYNTHESIS ERROR]', synthErr);
-          }
-        }
-      }
 
       const FADE_SEC = 0.35;
       const fadeLinear = Math.min(1, timeInScene / FADE_SEC);
       const fadeEase = 1 - Math.pow(1 - fadeLinear, 3); // ease-out
       const textSlideY = (1 - fadeEase) * 36;
 
-      // 9:16 전용 레이아웃: 그라데이션 배경 + 큰 1줄 카피 + 하단 자막 1줄
+      // 9:16 전용 레이아웃: Pixabay 켄 번즈 또는 밝은 그라데이션 + 큰 1줄 카피 + 하단 자막 1줄
       const COPY_Y = 860;
       const SUB_Y = 1620;
       const COPY_MAX_W = 920;
@@ -421,7 +421,12 @@ export async function generateBrowserShortVideo(options: VideoMakerOptions): Pro
       const fontFamily = '"Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif';
 
       ctx.clearRect(0, 0, width, height);
-      drawThemeGradient(ctx, width, height, theme);
+      const sceneImage = loadedImages[currentSceneIdx];
+      if (sceneImage) {
+        drawKenBurnsCover(ctx, sceneImage, width, height, progressInScene, currentSceneIdx);
+      } else {
+        drawBrightGradient(ctx, width, height);
+      }
 
       ctx.save();
       ctx.globalAlpha = fadeEase;
@@ -472,21 +477,6 @@ export async function generateBrowserShortVideo(options: VideoMakerOptions): Pro
         ctx.restore();
       }
 
-      // 얇은 하단 진행 바
-      ctx.save();
-      const progressX = 120;
-      const progressY = 1860;
-      const progressW = 840;
-      const progressH = 6;
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.18)';
-      drawRoundRect(ctx, progressX, progressY, progressW, progressH, 3);
-      ctx.fill();
-      const filledWidth = ((frameIndex + 1) / totalFrames) * progressW;
-      ctx.fillStyle = '#FFFFFF';
-      drawRoundRect(ctx, progressX, progressY, filledWidth, progressH, 3);
-      ctx.fill();
-      ctx.restore();
-
       if (useWebCodecs && videoEncoder && videoEncoder.state === 'configured') {
         while (videoEncoder.encodeQueueSize > 8) {
           await new Promise<void>((resolve) => {
@@ -508,10 +498,6 @@ export async function generateBrowserShortVideo(options: VideoMakerOptions): Pro
 
     // 9. MP4 패키징 완료
     onProgress?.('숏폼 동영상 합성 완료 및 MP4 패키징 중...');
-    
-    if (!ttsAudios && typeof window !== 'undefined' && window.speechSynthesis) {
-      window.speechSynthesis.cancel();
-    }
 
     let finalVideoBlob: Blob;
     if (useWebCodecs && muxer && videoEncoder && audioEncoder) {
@@ -576,6 +562,90 @@ export async function generateBrowserShortVideo(options: VideoMakerOptions): Pro
 }
 
 
+async function fetchPixabaySceneUrls(params: {
+  industry?: string;
+  queries: string[];
+}): Promise<string[]> {
+  try {
+    const res = await fetch('/api/media/pixabay-images', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        industry: params.industry || '',
+        queries: params.queries,
+      }),
+    });
+    if (!res.ok) return params.queries.map(() => '');
+    const data = await res.json();
+    const urls = Array.isArray(data?.urls) ? data.urls : [];
+    return params.queries.map((_, idx) => {
+      const url = String(urls[idx] || '').trim();
+      return isPixabayImageUrl(url) ? url : '';
+    });
+  } catch (error: any) {
+    console.warn('[BROWSER VIDEO MAKER] Pixabay lookup failed:', error?.message || error);
+    return params.queries.map(() => '');
+  }
+}
+
+function loadImageWithTimeout(url: string, timeoutMs: number): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+
+    const timer = setTimeout(() => {
+      img.src = '';
+      reject(new Error('Image loading timed out.'));
+    }, timeoutMs);
+
+    img.onload = () => {
+      clearTimeout(timer);
+      resolve(img);
+    };
+
+    img.onerror = () => {
+      clearTimeout(timer);
+      reject(new Error('Image failed to load.'));
+    };
+
+    img.src = url;
+  });
+}
+
+function drawKenBurnsCover(
+  ctx: CanvasRenderingContext2D,
+  image: HTMLImageElement,
+  width: number,
+  height: number,
+  progress: number,
+  sceneIdx: number
+) {
+  const zoom = 1 + 0.12 * progress;
+  const panX = Math.sin(progress * Math.PI) * 28 * (sceneIdx % 2 === 0 ? 1 : -1);
+  const panY = (progress - 0.5) * 36;
+  const sw = image.naturalWidth || image.width || width;
+  const sh = image.naturalHeight || image.height || height;
+  const cover = Math.max(width / Math.max(sw, 1), height / Math.max(sh, 1));
+  const dw = sw * cover * zoom;
+  const dh = sh * cover * zoom;
+  const dx = (width - dw) / 2 + panX;
+  const dy = (height - dh) / 2 + panY;
+  ctx.drawImage(image, dx, dy, dw, dh);
+}
+
+function drawBrightGradient(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number
+) {
+  const grad = ctx.createLinearGradient(0, 0, 0, height);
+  grad.addColorStop(0, '#f8fafc');
+  grad.addColorStop(0.5, '#e0f2fe');
+  grad.addColorStop(1, '#fef3c7');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, width, height);
+}
+
 function fitOneLineText(
   ctx: CanvasRenderingContext2D,
   text: string,
@@ -634,65 +704,6 @@ function lastSceneHeadline(
   ].filter((s) => s.replace(/\s/g, '').length >= 4);
 
   return candidates[0] || '지금 바로 확인해 보세요';
-}
-
-
-/**
- * 테마 그라데이션 배경 생성기 (폴백 작동 시 수려함 제공)
- */
-function drawThemeGradient(
-  ctx: CanvasRenderingContext2D,
-  width: number,
-  height: number,
-  theme: string
-) {
-  let grad = ctx.createLinearGradient(0, 0, 0, height);
-  
-  if (theme === 'clean_light') {
-    grad.addColorStop(0, '#f8fafc');
-    grad.addColorStop(0.5, '#e0f2fe');
-    grad.addColorStop(1, '#f1f5f9');
-  } else if (theme === 'emerald_pro') {
-    grad.addColorStop(0, '#022c22');
-    grad.addColorStop(0.5, '#064e3b');
-    grad.addColorStop(1, '#020617');
-  } else if (theme === 'warm_editorial') {
-    grad.addColorStop(0, '#271c19');
-    grad.addColorStop(0.5, '#1e1310');
-    grad.addColorStop(1, '#120b09');
-  } else {
-    // modern_dark (default)
-    grad.addColorStop(0, '#0f172a');
-    grad.addColorStop(0.5, '#1e1b4b');
-    grad.addColorStop(1, '#020617');
-  }
-  
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, width, height);
-}
-
-/**
- * 둥근 사각형 그리기 헬퍼
- */
-function drawRoundRect(
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  width: number,
-  height: number,
-  radius: number
-) {
-  ctx.beginPath();
-  ctx.moveTo(x + radius, y);
-  ctx.lineTo(x + width - radius, y);
-  ctx.quadraticCurveTo(x + width, y, x + width, y + radius);
-  ctx.lineTo(x + width, y + height - radius);
-  ctx.quadraticCurveTo(x + width, y + height, x + width - radius, y + height);
-  ctx.lineTo(x + radius, y + height);
-  ctx.quadraticCurveTo(x, y + height, x, y + height - radius);
-  ctx.lineTo(x, y + radius);
-  ctx.quadraticCurveTo(x, y, x + radius, y);
-  ctx.closePath();
 }
 
 
