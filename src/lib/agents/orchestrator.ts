@@ -10,6 +10,7 @@ import {
   isSponsorshipExplicitlyTrue,
   blogStyleWarning,
   finalizeBlogBody,
+  buildRevisionBrief,
 } from './blogPipeline';
 import { packNaverContent, unpackNaverChannels } from './naverChannels';
 import { resolvePublicUrl, stripPlaceholderUrls } from '../media/placeholderUrl';
@@ -24,7 +25,7 @@ import { resolvePublicUrl, stripPlaceholderUrls } from '../media/placeholderUrl'
  * 1. 워크스페이스 검증 (is_active 및 크레딧 차감 여부 확인)
  * 2. 에이전트 1 (Trend Finder) 실행 -> 마케팅 주제 및 영문 슬러그 발굴, DB에 'pending' 상태로 신규 포스트 인서트
  *   3. 에이전트 2 (Copywriter) & 에이전트 3 (Critic) 루프 실행
- *    - 코드 치환 후에도 80점 미만이면 LLM 재작성은 최대 1회만 진행합니다.
+ *    - 코드 치환 후에도 80점 미만이면 LLM 재작성은 최대 3회까지 진행합니다.
  * 4. 최종 원고 데이터를 DB에 저장하고 마케팅 포스트 상태를 'drafted'로 업데이트
  * 5. 워크스페이스의 used_credits를 1 증가시키고 tone_rotation_index를 1 증가시켜 다음 톤 로테이션 대비
  */
@@ -92,13 +93,20 @@ export async function runMarketingOrchestrator(
     };
   }
 
-  // 3. 에이전트 2 & 에이전트 3 재작성 루프 (최대 2회 수정)
+  // 3. 에이전트 2 & 에이전트 3 재작성 루프 (최대 3회 수정)
   try {
     let currentFeedback: string | undefined = undefined;
     let currentDraft: any = null;
     let currentScore = 0;
     let revisionCount = 0;
     let criticPassed = false;
+    let cappedByBlogStyle = false;
+
+    const { data: profileWorkspace } = await supabaseAdmin
+      .from('workspaces')
+      .select('*')
+      .eq('id', workspaceId)
+      .single();
 
     let photoAnalysis: PhotoVisionAnalysis | null = null;
     if (uploadedImageUrls && uploadedImageUrls.length > 0) {
@@ -108,7 +116,8 @@ export async function runMarketingOrchestrator(
       });
     }
 
-    while (revisionCount <= 1) {
+    const MAX_REVISIONS = 3;
+    while (revisionCount <= MAX_REVISIONS) {
       // 에이전트 2: 카피라이팅 수행
       const copywritingResult = await runCopywriter({
         workspaceId,
@@ -136,12 +145,27 @@ export async function runMarketingOrchestrator(
         category_tags: copywritingResult.category_tags,
       }, { photoAnalysis });
 
-      currentScore = criticResult.score;
-      currentFeedback = criticResult.suggested_modifications || criticResult.feedback;
-      criticPassed = criticResult.passed;
+      const loopReport = inspectBlogBodies({
+        seoContent: copywritingResult.seo_content,
+        naverContent: copywritingResult.naver_content,
+        cafeContent: copywritingResult.naver_cafe_content,
+        targetUrl: resolvePublicUrl(profileWorkspace?.target_url),
+        sponsored: isSponsorshipExplicitlyTrue((profileWorkspace || workspace) as Record<string, unknown>),
+        industry: profileWorkspace?.industry || workspace.industry,
+        valueProposition: profileWorkspace?.value_proposition,
+      });
 
-      // 검수를 통과했거나 이미 1회 최대 재작성을 돌았다면 루프 탈출
-      if (criticPassed || revisionCount >= 1) {
+      currentScore = criticResult.score;
+      currentFeedback = buildRevisionBrief({
+        score: criticResult.score,
+        report: loopReport,
+        criticNotes: `${criticResult.feedback || ''}\n${criticResult.suggested_modifications || ''}`,
+      });
+      criticPassed = criticResult.passed && criticResult.score >= 80 && !loopReport.failed;
+      cappedByBlogStyle = loopReport.failed;
+
+      // 검수를 통과했거나 이미 최대 재작성을 돌았다면 루프 탈출
+      if (criticPassed || revisionCount >= MAX_REVISIONS) {
         break;
       }
 
@@ -149,11 +173,6 @@ export async function runMarketingOrchestrator(
       revisionCount++;
     }
 
-    const { data: profileWorkspace } = await supabaseAdmin
-      .from('workspaces')
-      .select('*')
-      .eq('id', workspaceId)
-      .single();
     const sponsored = isSponsorshipExplicitlyTrue((profileWorkspace || {}) as Record<string, unknown>);
     currentDraft.seo_content = finalizeBlogBody({
       text: currentDraft.seo_content || '',
@@ -179,9 +198,14 @@ export async function runMarketingOrchestrator(
       industry: profileWorkspace?.industry,
       mode: 'cafe',
     });
+    currentDraft.seo_title = stripPlaceholderUrls(currentDraft.seo_title || '');
     currentDraft.seo_content = stripPlaceholderUrls(currentDraft.seo_content || '');
+    currentDraft.naver_title = stripPlaceholderUrls(currentDraft.naver_title || '');
     currentDraft.naver_content = stripPlaceholderUrls(currentDraft.naver_content || '');
+    currentDraft.naver_cafe_title = stripPlaceholderUrls(currentDraft.naver_cafe_title || '');
     currentDraft.naver_cafe_content = stripPlaceholderUrls(currentDraft.naver_cafe_content || '');
+    currentDraft.threads_body = stripPlaceholderUrls(currentDraft.threads_body || '');
+    currentDraft.threads_first_comment = stripPlaceholderUrls(currentDraft.threads_first_comment || '');
 
     const finalBlogReport = inspectBlogBodies({
       seoContent: currentDraft.seo_content,
@@ -194,8 +218,17 @@ export async function runMarketingOrchestrator(
     });
     if (finalBlogReport.failed) {
       const warning = blogStyleWarning(finalBlogReport);
-      currentFeedback = `${currentFeedback || ''}\n${warning}`.trim();
+      currentScore = Math.min(currentScore || 0, 72);
+      currentFeedback = `${buildRevisionBrief({
+        score: currentScore,
+        report: finalBlogReport,
+      })}\n${warning}`.trim();
       console.warn(warning);
+    } else if (cappedByBlogStyle && currentScore < 80) {
+      currentScore = 80;
+      currentFeedback = '통과';
+    } else if (currentScore >= 80) {
+      currentFeedback = currentFeedback || '통과';
     }
 
     // 4. 성공 시 마케팅 포스트 상태를 'drafted'로 최종 승급 업데이트

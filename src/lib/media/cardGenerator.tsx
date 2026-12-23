@@ -89,11 +89,11 @@ export async function generateCardNewsImages(
   void theme;
   void visualStyle;
   const imageBuffers: Buffer[] = [];
-  const renderSlides = await prepareRenderableSlides(
+  const renderSlides = (await prepareRenderableSlides(
     dropDefaultExcludedSlides(slides),
     industry,
     false
-  );
+  )).slice(0, 4);
   const cta = resolveIndustryCta(industry);
   const mood = genreMood(industry);
   const fonts = ogFonts();
@@ -270,14 +270,15 @@ function renderCoverCard(params: {
           </div>
           <div style={{ display: 'flex', width: 88, height: 2, backgroundColor: mood.frame, marginTop: 40, marginBottom: 28 }} />
           <div style={{ display: 'flex', flexDirection: 'column' }}>
-            {titleLines.map((line, lineIdx) => (
+            {titleLines.slice(0, 2).map((line, lineIdx) => (
               <div
                 key={`cover-line-${lineIdx}`}
                 style={{
                   display: 'flex',
                   fontSize: 60,
                   fontWeight: 800,
-                  lineHeight: 1.2,
+                  lineHeight: 1.22,
+                  letterSpacing: -0.4,
                   color: mood.coverText,
                   wordBreak: 'keep-all',
                 }}
@@ -289,15 +290,15 @@ function renderCoverCard(params: {
           <div
             style={{
               display: 'flex',
-              marginTop: 24,
-              fontSize: 30,
+              marginTop: 28,
+              fontSize: 28,
               fontWeight: 400,
               lineHeight: 1.5,
               color: mood.coverMuted,
               wordBreak: 'keep-all',
             }}
           >
-            {description}
+            {(description || '').slice(0, 72)}
           </div>
           <div
             style={{
@@ -413,12 +414,12 @@ function renderInfoCard(params: {
   const items = parseInfoBlocks(title, description);
   return editorialShell(
     mood,
-    <div style={{ display: 'flex', flexDirection: 'column', height: '100%', padding: '64px 56px 56px' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 22 }}>
+    <div style={{ display: 'flex', flexDirection: 'column', height: '100%', padding: '72px 64px 60px' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 28 }}>
         <div style={{ display: 'flex', fontSize: 22, fontWeight: 600, color: mood.muted }}>{brandName}</div>
         <div style={{ display: 'flex', fontSize: 22, fontWeight: 800, color: mood.point }}>{indexLabel}</div>
       </div>
-      <div style={{ display: 'flex', fontSize: 42, fontWeight: 800, lineHeight: 1.22, color: mood.text, marginBottom: 24, wordBreak: 'keep-all' }}>
+      <div style={{ display: 'flex', fontSize: 40, fontWeight: 800, lineHeight: 1.24, color: mood.text, marginBottom: 28, wordBreak: 'keep-all' }}>
         {title}
       </div>
       <div style={{ display: 'flex', flexDirection: 'column', width: '100%', flex: 1 }}>
@@ -432,8 +433,8 @@ function renderInfoCard(params: {
               backgroundColor: mood.card,
               border: `1px solid ${mood.line}`,
               borderRadius: 24,
-              padding: '24px 26px',
-              marginBottom: 16,
+              padding: '26px 28px',
+              marginBottom: 18,
               flex: 1,
             }}
           >
@@ -496,8 +497,8 @@ function tableRow(label: string, value: string, mood: GenreMood, last = false): 
         paddingBottom: 18,
       }}
     >
-      <div style={{ display: 'flex', width: 200, fontSize: 22, fontWeight: 600, color: mood.muted }}>{label}</div>
-      <div style={{ display: 'flex', flex: 1, fontSize: 24, fontWeight: 600, lineHeight: 1.4, color: mood.text, wordBreak: 'keep-all' }}>{value}</div>
+      <div style={{ display: 'flex', width: 220, flexShrink: 0, fontSize: 22, fontWeight: 700, color: mood.muted, paddingRight: 16 }}>{label}</div>
+      <div style={{ display: 'flex', flex: 1, fontSize: 24, fontWeight: 600, lineHeight: 1.45, color: mood.text, wordBreak: 'keep-all' }}>{value}</div>
     </div>
   );
 }

@@ -5,7 +5,7 @@ import type { CopywriterOutput, MarketingPost } from '../marketing/types';
 import { clampCoverTitle } from '../media/coverHeadline';
 import { dropDefaultExcludedSlides, normalizeEditorialCardDeck } from '../media/cardDisplay';
 import { formatPhotoVisionForPrompt, type PhotoVisionAnalysis } from '../media/photoVision';
-import { COMMON_STYLE_PROMPT_RULES } from './styleGuards';
+import { COMMON_STYLE_PROMPT_RULES, resolveIndustryFamily } from './styleGuards';
 import {
   BLOG_FEW_SHOT_EXAMPLES,
   BLOG_STRUCTURE_PROMPT_RULES,
@@ -108,6 +108,9 @@ ${BLOG_FEW_SHOT_EXAMPLES}
    - \`naver_cafe_content\`는 공백 제외 400~800자이며 블로그 본문을 복사하지 마십시오.
    - 프로필에 없는 효능·가격·완치·후기로 분량을 채우지 마십시오.
    - 공식 URL이 없으면 링크 문장 자체를 쓰지 마십시오. 현재 공식 URL: ${resolvePublicUrl(workspace.target_url) || '(없음)'}.
+${resolveIndustryFamily(workspace.industry) === 'clinic' ? `   - 의료·재활(${workspace.name}) 원고는 가이드 1,200자 이상, 블로그 1,000자 이상, 카페 400자 이상을 반드시 채우십시오.
+   - 분량은 꼬리말 반복 없이 FAQ, 내원 전 체크리스트, 내원 준비물, 진료 절차로 채우십시오.
+   - 완치, 즉시 호전, 확실한 효과, 최고, 100%처럼 과장·단정 표현은 쓰지 마십시오.` : ''}
 
 4. **번역투 및 AI 클리셰 완전 금지**:
    - 절대 사용하지 말아야 할 부자연스러운 문구: "~하는 시대가 열렸습니다", "~를 권장해 드립니다", "~의 비밀을 누설해 드립니다", "~첫걸음으로", "革新(혁신)", "압도적", "완벽한 솔루션", "마법 같은", "혁신적인", "획기적인", "비약적인" 등.
@@ -163,7 +166,7 @@ ${BLOG_FEW_SHOT_EXAMPLES}
     - **절대 마크다운 문법 사용 금지:** 네이버 필드에는 마크다운 기호(\`#\`, \`##\`, \`###\`, \`**\`, \`__\`, \`---\`, \`*\`, \`-\`, \`[텍스트](URL)\`)를 쓰지 마십시오.
     - 블로그는 소제목을  plain 텍스트 한 줄로 두고, 정보형 구어체로 1,000자 이상 쓰십시오.
     - 카페는 지역 커뮤니티에 정보를 나누는 짧은 글로 400~800자만 쓰십시오.
-    - 실제 공식 URL이 있을 때만 마지막 줄에 단독 표기하고, example.com은 절대 쓰지 마십시오.
+    - 실제 공식 URL이 있을 때만 마지막 줄에 단독 표기하십시오.
 
 13. **카드뉴스 1번 표지 헤드라인 (블로그 제목 복붙 금지)**:
     - \`card_slides[0].title\`(1번 표지)은 SEO/블로그 긴 제목(\`seo_title\`)을 그대로 넣지 마십시오.
@@ -189,19 +192,17 @@ ${COMMON_STYLE_PROMPT_RULES}
   let revisionSection = '';
   if (criticFeedback) {
     revisionSection = `
-⚠️ [!] 중요 - 이번 작업은 이전 피드백을 반영한 **재작성 루프(Revision Loop)**입니다.
-비평가(Critic) 에이전트로부터 다음과 같은 감점 사유와 지시 사항을 전달받았습니다. 
-이 피드백을 바탕으로 이전 원고의 미흡한 점을 보완하여 완벽하게 리팩토링해 주십시오.
+⚠️ [!] 이번 작업은 직전 감점 사유만 반영하는 재작성입니다.
+아래 미달 채널, 부족 글자 수, 위반 항목만 고치고 통과한 내용은 유지하십시오.
 
-■ 비평가 피드백:
+■ 직전 감점 사유:
 """
 ${criticFeedback}
 """
 
-■ 이전 원고 정보:
+■ 이전 원고:
 - 이전 제목: ${previousDraft?.seo_title || '(없음)'}
 - 이전 SEO 원고: ${previousDraft?.seo_content || '(없음)'}
-- 이전 스레드: ${previousDraft?.threads_body || '(없음)'}
 - 이전 네이버 원고: ${previousDraft?.naver_content || '(없음)'}
 - 이전 카페 원고: ${previousDraft?.naver_cafe_content || '(없음)'}
 `;
@@ -324,9 +325,14 @@ ${revisionSection}
       industry: workspace.industry,
       mode: 'cafe',
     });
+    result.seo_title = stripPlaceholderUrls(result.seo_title || '');
     result.seo_content = stripPlaceholderUrls(result.seo_content);
+    result.naver_title = stripPlaceholderUrls(result.naver_title || '');
     result.naver_content = stripPlaceholderUrls(result.naver_content);
+    result.naver_cafe_title = stripPlaceholderUrls(result.naver_cafe_title || '');
     result.naver_cafe_content = stripPlaceholderUrls(result.naver_cafe_content);
+    result.threads_body = stripPlaceholderUrls(result.threads_body || '');
+    result.threads_first_comment = stripPlaceholderUrls(result.threads_first_comment || '');
 
     if (countCharsNoSpace(result.seo_content) < GUIDE_MIN_CHARS) {
       console.warn('[COPYWRITER] Guide draft is shorter than 1200 chars after finalize.');
@@ -343,7 +349,7 @@ ${revisionSection}
     });
 
     // 금지어·상투어는 finalizeBlogBody의 코드 치환을 먼저 적용합니다.
-    // LLM 재작성은 오케스트레이터에서 최대 1회만 수행합니다.
+    // LLM 재작성은 오케스트레이터에서 최대 3회까지 수행합니다.
 
     if (result.card_slides?.[0]?.title) {
       result.card_slides[0].title = clampCoverTitle(result.card_slides[0].title);

@@ -95,7 +95,7 @@ export interface MarketingPost {
   // 검수 및 재작성 루프 영역
   critic_score?: number; // Critic 점수 (80점 이상 패스)
   critic_feedback?: string; // 감점 사유 및 검수 피드백
-  revision_count: number; // 재작성 루프 횟수 (최대 2회)
+  revision_count: number; // 재작성 루프 횟수 (최대 3회)
 
   // 예약 및 배포 상태 영역
   scheduled_at?: string; // 예약 발행 시간 (승인 후 현재시각 + 랜덤 5~25분 설정)

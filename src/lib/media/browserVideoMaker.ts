@@ -39,7 +39,17 @@ export async function generateBrowserShortVideo(options: VideoMakerOptions): Pro
   const cardImageUrls = (options.cardImageUrls || []).filter(Boolean).slice(0, 4);
   const cardSlides = (options.cardSlides || []).slice(0, 4);
   const rawScenes = options.scenes || [];
-  const scenes = rawScenes.slice(0, cardImageUrls.length || 4);
+  const sceneLimit = cardImageUrls.length > 0 ? Math.min(cardImageUrls.length, 4) : 4;
+  const scenes = rawScenes.slice(0, sceneLimit);
+  while (scenes.length < sceneLimit) {
+    const prev = scenes[scenes.length - 1];
+    scenes.push({
+      timeframe: prev?.timeframe || `${scenes.length * 7}~${(scenes.length + 1) * 7}초`,
+      narration: prev?.narration || '',
+      subtitle: prev?.subtitle || '',
+      visual: prev?.visual || '',
+    });
+  }
 
   console.log('[BROWSER VIDEO MAKER] Initializing client-side short video generation with TTS Sync...', {
     slidesCount: cardImageUrls.length,
@@ -468,13 +478,13 @@ export async function generateBrowserShortVideo(options: VideoMakerOptions): Pro
       }
 
       // 레이아웃 영역 고정: 상단 배너 / 중앙 4:5 카드 / 하단 자막 완전 분리
-      const CARD_W = 864;
-      const CARD_H = 1080;
+      const CARD_W = 840;
+      const CARD_H = 1050;
       const CARD_X = (width - CARD_W) / 2;
-      const CARD_Y = 300;
+      const CARD_Y = 340;
       const HEAD_Y1 = 148;
       const HEAD_Y2 = 214;
-      const SUB_Y = 1548;
+      const SUB_Y = 1568;
       const BRAND_BADGE_Y = 72;
 
       ctx.clearRect(0, 0, width, height);

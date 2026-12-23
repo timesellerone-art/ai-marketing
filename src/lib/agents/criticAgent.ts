@@ -139,7 +139,7 @@ export async function runCriticAgent(
    - **SEO 가이드:** seo_content는 공백 제외 1,200자 이상이며 도입, 증상/고민 체크, 진행 절차, 방문 전 확인사항, FAQ 3개 H2가 있어야 합니다.
    - **네이버 블로그:** naver_content는 공백 제외 1,000자 이상 정보형 구어체이며 카페 원고와 달라야 합니다.
    - **네이버 카페:** naver_cafe_content는 400~800자 커뮤니티 정보공유형이어야 하며 블로그 본문 복사는 불합격입니다.
-   - example.com 링크, 완치·치료 보장, 불필요한 원고료 문구가 있으면 불합격입니다.
+   - 플레이스홀더 링크, 완치·치료 보장, 불필요한 원고료 문구가 있으면 불합격입니다.
    - **사진 일치:** 업로드 사진 facts/pricesOrRates에 없는 효능·보장·가격·조건을 단정하면 감점하십시오. uncertain 항목을 본문에 단정하면 확인 플래그로 올리고 불합격 처리하십시오.
    - **배경·훅 정합:** 카드 표지·hook_variants·1번 visual이 서로 다른 장면을 말하면 감점하십시오. 훅이 말하는 물건·손·실내 디테일과 visual이 다르거나, visual이 매장 간판·외관이면 불합격입니다. visual에 간판·로고·다른 상호 노출을 요구하면 감점하십시오.
    - **업종 민감 표현:** 의료·법률·부동산·가격/할인 표현은 프로필 금칙어 및 확인 플래그와 함께 검수하십시오.
@@ -153,7 +153,8 @@ export async function runCriticAgent(
    - 마지막에 위치한 행동 촉구(CTA) 마크다운 링크의 앵커 텍스트가 단순히 \`[브랜드명 바로가기]\` 나 \`[링크]\` 등으로 건조하고 상투적으로 쓰여진 경우 감점하십시오. 구체적인 혜택과 행동을 담은 매혹적인 문구여야 합니다.
 7. **네이버 채널 마크다운 기호 사용 검출 (-25점 / 발견 시):**
    - 네이버 블로그·카페 원고에 마크다운 기호가 있으면 감점하십시오. 링크는 실제 URL이 있을 때만 생(Raw) URL 한 줄로 두십시오.
-8. **순수 정보 비율 검증 (독자 가치 만족도):** 블로그/가이드는 프로필에 있는 실제 특징이 본문의 중심인지 보십시오. 분량을 늘리려고 이론·체크리스트·가상 후기를 넣으면 불합격입니다. 광고 미사여구만 있고 확인 가능한 특징이 없으면 불합격(80점 미만) 처리하십시오.
+8. **순수 정보 비율 검증 (독자 가치 만족도):** 블로그/가이드는 프로필에 있는 실제 특징이 본문의 중심인지 보십시오. 가이드 분량은 FAQ, 내원 전 체크리스트, 내원 준비물처럼 확인 가능한 안내로 채울 수 있습니다. 이론 나열·가상 후기·같은 꼬리말 반복으로 분량을 늘리면 불합격입니다. 광고 미사여구만 있고 확인 가능한 특징이 없으면 불합격(80점 미만) 처리하십시오.
+   - **의료·재활:** 가이드 1,200자 이상, 블로그 1,000자 이상, 카페 400자 이상이어야 하며 완치·즉시 호전·확실한 효과 같은 과장·단정 표현이 있으면 불합격입니다.
 9. **수정 지시사항 기술:** 점수가 80점 미만으로 불합격된 경우, 카피라이터가 해당 내용을 고쳐 합격선에 오를 수 있도록 감점 항목과 "이렇게 수정하라"는 명확한 수정 가이드라인(suggested_modifications)을 항목별로 꼼꼼하게 도출해 주십시오.
 `;
 
@@ -267,8 +268,9 @@ ${cafeContent || '(비어있음)'}
       result.score = Math.min(result.score ?? 0, 72);
       const extra = `${formatGuardReport(guardReport)}\n${formatBlogStyleReport(blogStyleReport)}`;
       result.feedback = `${result.feedback || ''}\n[공통 가드 검수]\n${extra}`.trim();
-      result.suggested_modifications = `${result.suggested_modifications || ''}\n가이드는 1200자 이상 H2/FAQ 구조, 블로그는 1000자 이상, 카페는 400~800자로 블로그와 다르게 다시 쓰고, example.com·완치 보장·원고료 문구를 빼십시오.\n${extra}`.trim();
+      result.suggested_modifications = `${result.suggested_modifications || ''}\n${extra}`.trim();
     }
+    if ((result.score ?? 0) < 80) result.passed = false;
     return result;
   } catch (parseError: any) {
     throw new Error(`Failed to parse Critic JSON response: ${parseError.message}. Response was: ${responseText}`);

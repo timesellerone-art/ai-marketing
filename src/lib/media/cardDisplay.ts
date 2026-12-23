@@ -104,15 +104,23 @@ export function normalizeEditorialCardDeck(slides: CardSlide[] | null | undefine
   const middle = kept.length > 2 ? kept.slice(1, -1) : kept.slice(1);
   const infoSource = middle.length > 0 ? middle : kept.slice(0, 1);
 
-  const infoA = asSlide(
+  const rawInfoA = asSlide(
     infoSource[0],
     2,
     cover?.title || '핵심 정보',
     cover?.description || '방문 전에 확인할 내용을 정리했습니다.'
   );
+  const splitChunks = splitInfoDescription(rawInfoA.description || '');
+  const infoA = splitChunks.length >= 2
+    ? {
+        ...rawInfoA,
+        description: splitChunks.slice(0, Math.ceil(splitChunks.length / 2)).join('\n'),
+      }
+    : rawInfoA;
   const secondFallbackDescription =
+    (infoSource[1]?.description || '').trim() ||
+    (splitChunks.length >= 2 ? splitChunks.slice(Math.ceil(splitChunks.length / 2)).join('\n') : '') ||
     (last && last !== cover ? last.description : '') ||
-    cover?.description ||
     '필요한 항목을 순서대로 확인하세요.';
   const infoB = distinctInfoSlide(
     infoA,
@@ -120,6 +128,12 @@ export function normalizeEditorialCardDeck(slides: CardSlide[] | null | undefine
     infoSource[1]?.title && infoSource[1].title !== infoA.title ? infoSource[1].title : '확인 체크리스트',
     secondFallbackDescription !== infoA.description ? secondFallbackDescription : '방문 전에 이어서 확인할 항목을 정리했습니다.'
   );
+  if (slideSignature(infoA) === slideSignature(infoB) || (infoA.title || '').trim() === (infoB.title || '').trim()) {
+    infoB.title = '확인 체크리스트';
+    infoB.description = secondFallbackDescription !== infoA.description
+      ? secondFallbackDescription
+      : '방문 전에 이어서 확인할 항목을 정리했습니다.';
+  }
   const guide = asSlide(
     last && last !== cover ? last : cover,
     4,

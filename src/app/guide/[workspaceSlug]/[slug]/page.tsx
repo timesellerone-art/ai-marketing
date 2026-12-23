@@ -4,7 +4,7 @@ import type { Metadata } from 'next';
 import { supabaseAdmin } from '../../../../lib/supabase/admin';
 import type { Workspace, MarketingPost, CardSlide } from '../../../../lib/marketing/types';
 import { resolveIndustryCta } from '../../../../lib/marketing/industryCta';
-import { finalizeBlogBody, isSponsorshipExplicitlyTrue } from '../../../../lib/agents/blogPipeline';
+import { finalizeBlogBody, isSponsorshipExplicitlyTrue, normalizeGuideMarkdown } from '../../../../lib/agents/blogPipeline';
 import { visibleCardImageUrls } from '../../../../lib/media/cardDisplay';
 import { publicGuideSnippet, resolvePublicUrl, stripPlaceholderUrls } from '../../../../lib/media/placeholderUrl';
 
@@ -85,31 +85,6 @@ function InlineCard({ url, slideNum, title }: { url: string; slideNum: number; t
   );
 }
 
-function calculateSimilarity(cardIdx: number, blockText: string, cardSlides?: CardSlide[]): number {
-  if (!blockText) return 0;
-  
-  // 카드 슬라이드에 명시된 텍스트가 있을 경우, 그 단어들을 키워드로 추출
-  let keywords: string[] = [];
-  if (cardSlides && cardSlides[cardIdx]) {
-    const slide = cardSlides[cardIdx];
-    const words = `${slide.title} ${slide.description}`.split(/[\s,.:?!\(\)\*\-\+]+/);
-    keywords = words.filter(w => w.length >= 2); // 2글자 이상인 유의미한 단어들만 추출
-  }
-  
-  if (keywords.length === 0) return 0;
-  
-  // 블록 텍스트에서 매칭되는 단어 빈도 계산
-  let score = 0;
-  const blockLower = blockText.toLowerCase();
-  keywords.forEach(keyword => {
-    if (keyword && blockLower.includes(keyword.toLowerCase())) {
-      score += 1;
-    }
-  });
-  
-  return score;
-}
-
 /**
  * 단락 단위 마크다운 컴포넌트 렌더러
  * - 지정된 문맥 중간에 CTA 배너를 정적으로 자동 삽입하고, 문단과 카드뉴스 슬라이드를 키워드 기반 매칭하여 분산 노출합니다.
@@ -133,7 +108,7 @@ function MarkdownBody({
   cardImages?: string[];
   cardSlides?: CardSlide[];
 }) {
-  const lines = content.split('\n');
+  const lines = normalizeGuideMarkdown(content).split('\n');
   
   // 파싱된 블록들을 보관할 리스트
   const blocks: {
@@ -164,7 +139,7 @@ function MarkdownBody({
   lines.forEach((line, idx) => {
     const trimmed = line.trim();
 
-    if (trimmed.startsWith('# ')) {
+    if (trimmed.startsWith('# ') && !trimmed.startsWith('## ')) {
       flushList(`list-before-h1-${idx}`);
       blocks.push({
         type: 'h2',
@@ -175,26 +150,26 @@ function MarkdownBody({
           </h2>
         )
       });
-    } else if (trimmed.startsWith('## ')) {
+    } else if (trimmed.startsWith('## ') && !trimmed.startsWith('### ')) {
       flushList(`list-before-h2-${idx}`);
       blocks.push({
-        type: 'h3',
+        type: 'h2',
         text: trimmed.substring(3),
         element: (
-          <h3 key={`h2-${idx}`} className="text-2xl font-bold text-slate-900 mt-8 mb-4 tracking-tight break-keep [overflow-wrap:normal]">
+          <h2 key={`h2-${idx}`} className="text-2xl font-bold text-slate-900 mt-8 mb-4 tracking-tight break-keep [overflow-wrap:normal]">
             {parseInlineMarkdown(trimmed.substring(3))}
-          </h3>
+          </h2>
         )
       });
     } else if (trimmed.startsWith('### ')) {
       flushList(`list-before-h3-${idx}`);
       blocks.push({
-        type: 'h4',
+        type: 'h3',
         text: trimmed.substring(4),
         element: (
-          <h4 key={`h3-${idx}`} className="text-xl font-bold text-slate-900 mt-6 mb-3 tracking-tight break-keep [overflow-wrap:normal]">
+          <h3 key={`h3-${idx}`} className="text-xl font-bold text-slate-900 mt-6 mb-3 tracking-tight break-keep [overflow-wrap:normal]">
             {parseInlineMarkdown(trimmed.substring(4))}
-          </h4>
+          </h3>
         )
       });
     } else if (trimmed.startsWith('- ') || trimmed.startsWith('* ') || /^\d+[\.\)]\s+/.test(trimmed)) {
@@ -255,57 +230,24 @@ function MarkdownBody({
 
   const middleCardIndexes: number[] = (cardImages || [])
     .map((_, idx) => idx)
-    .filter((idx) => idx > 0);
+    .filter((idx) => idx > 0)
+    .slice(0, 3);
 
-  // 카드뉴스를 배치할 수 있는 유효한 문단들의 블록 인덱스 목록 수집
-  const validBlockIndexes = blocks
+  const headingIndexes = blocks
     .map((block, idx) => ({ idx, type: block.type }))
-    .filter(item => item.type === 'p' || item.type === 'quote' || item.type === 'list')
-    .map(item => item.idx);
+    .filter((item) => item.type === 'h2' || item.type === 'h3')
+    .map((item) => item.idx);
 
-  // 카드 인덱스 -> 블록 인덱스 매핑 계산
+  const sectionEndIndexes = headingIndexes.map((headingIdx, i) => {
+    const nextHeading = headingIndexes[i + 1];
+    return (nextHeading != null ? nextHeading : blocks.length) - 1;
+  }).filter((idx) => idx >= 0);
+
   const cardToBlockMap = new Map<number, number>();
-  const assignedBlockIndexes = new Set<number>();
-
-  // 1단계: 매칭 점수가 1점 이상인 최적의 블록을 탐색하여 배정
-  for (const cardIdx of middleCardIndexes) {
-    let bestBlockIdx = -1;
-    let maxScore = 0;
-
-    for (const blockIdx of validBlockIndexes) {
-      if (assignedBlockIndexes.has(blockIdx)) continue;
-
-      const score = calculateSimilarity(cardIdx, blocks[blockIdx].text, cardSlides);
-      if (score > maxScore) {
-        maxScore = score;
-        bestBlockIdx = blockIdx;
-      }
-    }
-
-    if (maxScore > 0 && bestBlockIdx !== -1) {
-      cardToBlockMap.set(cardIdx, bestBlockIdx);
-      assignedBlockIndexes.add(bestBlockIdx);
-    }
-  }
-
-  // 2단계: 유사도가 낮은 남은 카드들은 미배정 상태이므로 남은 빈 문단에 균등 분산 배치
-  const unassignedCards = middleCardIndexes.filter(cardIdx => !cardToBlockMap.has(cardIdx));
-  if (unassignedCards.length > 0) {
-    const remainingBlockIndexes = validBlockIndexes.filter(blockIdx => !assignedBlockIndexes.has(blockIdx));
-    if (remainingBlockIndexes.length > 0) {
-      const step = remainingBlockIndexes.length / unassignedCards.length;
-      unassignedCards.forEach((cardIdx, i) => {
-        const targetBlockIdx = remainingBlockIndexes[Math.floor(i * step + step / 2)];
-        cardToBlockMap.set(cardIdx, targetBlockIdx);
-        assignedBlockIndexes.add(targetBlockIdx);
-      });
-    } else {
-      unassignedCards.forEach((cardIdx, i) => {
-        const fallbackBlockIdx = validBlockIndexes[i % validBlockIndexes.length];
-        cardToBlockMap.set(cardIdx, fallbackBlockIdx);
-      });
-    }
-  }
+  middleCardIndexes.forEach((cardIdx, order) => {
+    const sectionEnd = sectionEndIndexes[order] ?? sectionEndIndexes[sectionEndIndexes.length - 1] ?? Math.max(blocks.length - 1, 0);
+    cardToBlockMap.set(cardIdx, sectionEnd);
+  });
 
   // 역방향 조회를 위한 블록 인덱스별 배치 카드 정보 구성
   const blockToCardsMap = new Map<number, number[]>();
@@ -443,7 +385,7 @@ export default async function GuidePostPage({ params }: PageProps) {
   const jsonLd = {
     '@context': 'https://schema.org',
     '@type': 'Article',
-    'headline': castPost.seo_title || castPost.topic,
+    'headline': stripPlaceholderUrls(castPost.seo_title || castPost.topic || ''),
     'description': publicGuideSnippet(castPost.seo_content, 150),
     'image': visibleCards,
     'datePublished': castPost.created_at,
@@ -569,7 +511,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
 
   if (!post) return {};
 
-  const title = `${post.seo_title} - ${workspace.name} 가이드`;
+  const title = `${stripPlaceholderUrls(post.seo_title || '')} - ${workspace.name} 가이드`;
   const description = publicGuideSnippet(post.seo_content, 150);
   const images = post.card_image_urls && post.card_image_urls.length > 0 ? [post.card_image_urls[0]] : [];
 

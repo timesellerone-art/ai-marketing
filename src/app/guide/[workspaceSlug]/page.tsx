@@ -4,7 +4,7 @@ import { notFound } from 'next/navigation';
 import type { Metadata } from 'next';
 import { supabaseAdmin } from '../../../lib/supabase/admin';
 import type { Workspace, MarketingPost } from '../../../lib/marketing/types';
-import { publicGuideSnippet, resolvePublicUrl } from '../../../lib/media/placeholderUrl';
+import { publicGuideSnippet, resolvePublicUrl, stripPlaceholderUrls } from '../../../lib/media/placeholderUrl';
 
 interface PageProps {
   params: Promise<{
@@ -75,7 +75,7 @@ export default async function WorkspaceGuideListPage({
               {castWorkspace.name} 공식 마케팅 블로그
             </h1>
             <p className="text-lg text-slate-600 leading-relaxed mb-6">
-              {castWorkspace.value_proposition}
+              {stripPlaceholderUrls(castWorkspace.value_proposition || '')}
             </p>
             {resolvePublicUrl(castWorkspace.target_url) ? (
               <div className="flex">
@@ -154,7 +154,7 @@ export default async function WorkspaceGuideListPage({
                         loading="lazy"
                       />
                       <span className="absolute top-3 right-3 bg-white/95 text-indigo-700 text-xs font-bold px-2.5 py-1 rounded-md border border-slate-200 shadow-sm">
-                        {post.card_image_urls.length} Slides
+                        {Math.min(post.card_image_urls.length, 4)} Slides
                       </span>
                     </div>
                   ) : (

@@ -6,7 +6,7 @@ import type { Workspace, MarketingPost } from '../../lib/marketing/types';
 import AIChatWidget from './AIChatWidget';
 import { generateBrowserShortVideo } from '../../lib/media/browserVideoMaker';
 import { fillMissingSceneImageUrls, isUserUploadedImageUrl } from '../../lib/media/sceneImageFallbacks';
-import { finalizeBlogBody, isSponsorshipExplicitlyTrue } from '../../lib/agents/blogPipeline';
+import { finalizeBlogBody, isSponsorshipExplicitlyTrue, summarizeCriticFail } from '../../lib/agents/blogPipeline';
 import { unpackNaverChannels } from '../../lib/agents/naverChannels';
 import { resolvePublicUrl, stripPlaceholderUrls } from '../../lib/media/placeholderUrl';
 import { visibleCardImageUrls } from '../../lib/media/cardDisplay';
@@ -1018,14 +1018,12 @@ export default function DashboardClient({ workspace, initialPosts }: DashboardCl
                         <span className="text-slate-500 bg-slate-100 border border-slate-200 px-1.5 py-0.5 rounded text-[10px] font-medium">생성 대기</span>
                       ) : (post.status === 'scheduled' || post.status === 'published' || post.status === 'drafted' || post.status === 'media_ready') && post.critic_score && post.critic_score >= 1 ? (
                         (post.critic_score || 0) >= 80 && !/\[문체 경고\]|\[분량 경고\]|분량 부족/.test(post.critic_feedback || '') ? (
-                          post.revision_count > 0 ? (
-                            <span className="text-amber-600 bg-amber-50 border border-amber-100/50 px-1.5 py-0.5 rounded text-[10px] font-medium">{post.revision_count}회 수정 통과</span>
-                          ) : (
-                            <span className="text-indigo-600 bg-indigo-50 border border-indigo-100/50 px-1.5 py-0.5 rounded text-[10px] font-medium">초안 통과</span>
-                          )
+                          <span className="text-indigo-600 bg-indigo-50 border border-indigo-100/50 px-1.5 py-0.5 rounded text-[10px] font-medium">
+                            통과 · {post.critic_score}점
+                          </span>
                         ) : (
                           <span className="text-rose-600 bg-rose-50 border border-rose-100 px-1.5 py-0.5 rounded text-[10px] font-medium">
-                            {post.revision_count > 0 ? `${post.revision_count}회 수정 후 미달` : '검수 미달'}
+                            {summarizeCriticFail(post.critic_feedback, post.critic_score)}
                           </span>
                         )
                       ) : (
