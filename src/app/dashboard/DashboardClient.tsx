@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { toggleWorkspaceActive, triggerManualGeneration, retryFailedPost, updateWorkspaceTheme, updateWorkspaceProfile, updatePostImagesAndRerender, regenerateCardNewsWithAi, generatePaidShortformMagazineScenes } from './actions';
 import type { Workspace, MarketingPost } from '../../lib/marketing/types';
 import AIChatWidget from './AIChatWidget';
@@ -53,7 +53,9 @@ export default function DashboardClient({ workspace, initialPosts }: DashboardCl
   const [userImages, setUserImages] = useState<string[]>([]); // 수동 생성 시 Base64 이미지 리스트
   const [isUploading, setIsUploading] = useState(false);
   const [isReRendering, setIsReRendering] = useState(false);
-  const [cardVisualStyle, setCardVisualStyle] = useState<'simple' | 'ai_magazine' | 'user_photo'>('simple');
+  const [cardVisualStyle, setCardVisualStyle] = useState<'simple' | 'user_photo'>('simple');
+  const cardVisualStyleRef = useRef<'simple' | 'user_photo'>('simple');
+  const userChosePhotoModeRef = useRef(false);
 
   // 클라이언트 이미지 리사이징 (가로폭 최대 1280px 비율 유지 및 toDataURL jpeg 0.85로 용량 최소화)
   const resizeAndConvertToBase64 = (file: File): Promise<string> => {
@@ -572,10 +574,27 @@ export default function DashboardClient({ workspace, initialPosts }: DashboardCl
     }
   };
 
+  const syncCardVisualStyle = (next: 'simple' | 'user_photo') => {
+    cardVisualStyleRef.current = next;
+    userChosePhotoModeRef.current = next === 'user_photo';
+    setCardVisualStyle(next);
+    if (next !== 'user_photo') {
+      setErrorMsg((prev) => (prev && prev.includes('1장 이상의 사진') ? null : prev));
+    }
+  };
+
+  const readCheckedCardVisualStyle = (): 'simple' | 'user_photo' => {
+    if (typeof document === 'undefined') return cardVisualStyleRef.current;
+    const checked = document.querySelector('input[name="cardVisualStyle"]:checked') as HTMLInputElement | null;
+    return checked?.value === 'user_photo' ? 'user_photo' : 'simple';
+  };
+
   // 2. 수동 1건 생성 테스트 버튼
   const handleTriggerManual = () => {
     setUserImages([]);
-    setCardVisualStyle('simple');
+    syncCardVisualStyle('simple');
+    userChosePhotoModeRef.current = false;
+    setErrorMsg(null);
     setIsGenModalOpen(true);
   };
 
@@ -587,22 +606,33 @@ export default function DashboardClient({ workspace, initialPosts }: DashboardCl
       return;
     }
 
+    const selectedStyle = readCheckedCardVisualStyle();
+    const photoCount = userImages.length;
+    let payloadStyle: 'simple' | 'user_photo' = selectedStyle === 'user_photo' ? 'user_photo' : 'simple';
+
+    // 이전 생성/초기값에 사진 모드가 남아 있고 사진이 없으면 정적 폴백으로 되돌립니다.
+    if (payloadStyle === 'user_photo' && photoCount === 0 && !userChosePhotoModeRef.current) {
+      payloadStyle = 'simple';
+      syncCardVisualStyle('simple');
+      userChosePhotoModeRef.current = false;
+    }
+
+    // 기본 정적 폴백에서는 사진 0장 검증을 실행하지 않습니다.
+    if (payloadStyle === 'user_photo' && photoCount === 0) {
+      setErrorMsg('내 사진 직접 첨부 모드에서는 1장 이상의 사진을 올려 주세요.');
+      return;
+    }
+
     setIsGenModalOpen(false);
     setLoadingAction('generate');
     setErrorMsg(null);
     setSuccessMsg(null);
 
-    if (cardVisualStyle === 'user_photo' && userImages.length === 0) {
-      setErrorMsg('내 사진 직접 첨부 모드에서는 1장 이상의 사진을 올려 주세요.');
-      setLoadingAction(null);
-      return;
-    }
-
     try {
       const result = await triggerManualGeneration(
         currentWorkspace.id,
         userImages,
-        userImages.length > 0 ? 'user_photo' : cardVisualStyle
+        payloadStyle
       );
       if (result.success) {
         setSuccessMsg(`새로운 콘텐츠 기획 및 미디어 합성까지 즉시 완수했습니다! (Post ID: ${result.postId})`);
@@ -1797,6 +1827,7 @@ export default function DashboardClient({ workspace, initialPosts }: DashboardCl
                   카드뉴스 비주얼 스타일
                 </label>
                 <div className="space-y-2">
+                  <input type="hidden" name="manualCardVisualStyle" value={cardVisualStyle === 'user_photo' ? 'user_photo' : 'simple'} />
                   {[
                     { id: 'simple' as const, label: '📝 기본 카드뉴스 (정적 폴백)', desc: '업로드 사진이 없으면 업종별 실내·오브제 정적 이미지로 4:5 슬라이드를 만듭니다. (기본값)' },
                     { id: 'user_photo' as const, label: '📸 내 사진 직접 첨부 (매장·시공)', desc: '직접 올린 1~5장 사진 위에 매거진 텍스트를 오버레이합니다.' },
@@ -1814,9 +1845,10 @@ export default function DashboardClient({ workspace, initialPosts }: DashboardCl
                         <input
                           type="radio"
                           name="cardVisualStyle"
+                          value={mode.id}
                           className="mt-0.5 accent-indigo-600"
                           checked={selected}
-                          onChange={() => setCardVisualStyle(mode.id)}
+                          onChange={() => syncCardVisualStyle(mode.id)}
                         />
                         <span className="flex flex-col">
                           <span className="text-xs font-bold text-slate-800">{mode.label}</span>

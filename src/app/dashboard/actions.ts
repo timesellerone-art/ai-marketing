@@ -256,12 +256,13 @@ export async function triggerManualGeneration(
       console.log(`[ACTION] User uploaded images public URLs:`, uploadedImageUrls);
     }
 
-    if (visualStyle === 'user_photo' && (!uploadedImageUrls || uploadedImageUrls.length === 0)) {
-      throw new Error('내 사진 직접 첨부 모드에서는 1장 이상의 사진을 올려 주세요.');
-    }
+    const uploadedCount = uploadedImageUrls?.length || 0;
+    // 사진 직접 첨부가 아니면 0장 검증을 하지 않고, 사진 모드라도 업로드가 없으면 정적 폴백으로 전환합니다.
+    const resolvedStyle: 'simple' | 'user_photo' =
+      visualStyle === 'user_photo' && uploadedCount > 0 ? 'user_photo' : 'simple';
 
     // Step 1: 기획/카피라이터/크리틱 오케스트레이터 수행
-    const orchResult = await runMarketingOrchestrator(workspaceId, uploadedImageUrls, visualStyle);
+    const orchResult = await runMarketingOrchestrator(workspaceId, uploadedImageUrls, resolvedStyle);
     if (!orchResult.success || !orchResult.postId) {
       throw new Error(orchResult.error || '기획 및 카피라이팅 과정에서 실패했습니다.');
     }
