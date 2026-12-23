@@ -1,6 +1,9 @@
 /** TTS 캐시 무효화용 발음 맵 버전. 맵을 바꾸면 함께 올립니다. */
 export const TTS_PRONUNCIATION_VERSION = 'pron-v4';
 
+/** 숏폼 TTS 속도. 자연스러운 1.0x로 고정합니다. */
+export const TTS_SPEECH_SPEED = 1.0;
+
 /** 자막 원문은 유지하고, TTS 입력만 발음이 흔들리는 지명·고유명사를 보정합니다. */
 const PLACE_PRONUNCIATION: Array<[string, string]> = (
   [

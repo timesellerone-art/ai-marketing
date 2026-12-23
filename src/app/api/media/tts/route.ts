@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { synthesizeOpenAiSpeech } from '../../../../lib/media/openaiTts';
-import { forceTtsPronunciation } from '../../../../lib/media/ttsPronunciation';
+import { SHORTFORM_TTS_MODEL, synthesizeOpenAiSpeech } from '../../../../lib/media/openaiTts';
+import { forceTtsPronunciation, TTS_SPEECH_SPEED } from '../../../../lib/media/ttsPronunciation';
 import { resolveVoicePersona } from '../../../../lib/media/ttsVoices';
 
 export async function POST(req: NextRequest) {
@@ -19,8 +19,11 @@ export async function POST(req: NextRequest) {
     }
 
     if (!process.env.OPENAI_API_KEY) {
-      console.warn('[TTS API] OPENAI_API_KEY is not configured. Falling back to frontend synthesis.');
-      return NextResponse.json({ fallback: true, reason: 'NO_OPENAI_KEY' });
+      console.warn('[TTS API] OPENAI_API_KEY is not configured. Browser speechSynthesis fallback is blocked.');
+      return NextResponse.json(
+        { success: false, error: 'OPENAI_API_KEY is not configured', reason: 'NO_OPENAI_KEY' },
+        { status: 503 }
+      );
     }
 
     const persona = resolveVoicePersona(voicePersona);
@@ -40,12 +43,19 @@ export async function POST(req: NextRequest) {
       })
     );
 
-    return NextResponse.json({ success: true, audios, voicePersona: persona.id });
+    return NextResponse.json({
+      success: true,
+      audios,
+      voicePersona: persona.id,
+      model: SHORTFORM_TTS_MODEL,
+      voice: persona.voice,
+      speed: TTS_SPEECH_SPEED,
+    });
   } catch (error: any) {
     console.error('[TTS API ERROR] Failed to generate TTS:', error.message || error);
     return NextResponse.json(
-      { fallback: true, reason: 'API_CALL_FAILED', error: error.message },
-      { status: 200 }
+      { success: false, error: error.message, reason: 'API_CALL_FAILED' },
+      { status: 502 }
     );
   }
 }

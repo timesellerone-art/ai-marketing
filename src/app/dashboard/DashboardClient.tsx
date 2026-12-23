@@ -399,6 +399,9 @@ export default function DashboardClient({ workspace, initialPosts }: DashboardCl
 
           if (ttsRes.ok) {
             const ttsData = await ttsRes.json();
+            if (ttsData.fallback || !ttsData.success || !ttsData.audios) {
+              throw new Error('TTS 음성 생성 실패: 고품질 AI 성우 경로만 사용합니다.');
+            }
             if (ttsData.success && ttsData.audios) {
               ttsAudios = ttsData.audios;
               // 캐시에 저장
