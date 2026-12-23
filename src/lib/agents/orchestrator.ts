@@ -3,7 +3,7 @@ import { runTrendFinder } from './trendFinder';
 import { runCopywriter } from './copywriter';
 import { runCriticAgent } from './criticAgent';
 import { analyzeUploadedPhotos, type PhotoVisionAnalysis } from '../media/photoVision';
-import type { CardVisualStyle, MarketingPost, Workspace } from '../marketing/types';
+import type { CardVisualStyle } from '../marketing/types';
 import { dropDefaultExcludedSlides } from '../media/cardDisplay';
 import {
   inspectBlogBodies,
@@ -11,7 +11,6 @@ import {
   blogStyleWarning,
   finalizeBlogBody,
   buildRevisionBrief,
-  repairFailedChannels,
   measureChannelChars,
   formatChannelMeasureLog,
   collectFailReasons,
@@ -23,13 +22,13 @@ import { resolvePublicUrl, stripPlaceholderUrls } from '../media/placeholderUrl'
  * 자율 마케팅 통합 오케스트레이터 (Orchestrator)
  * 
  * 특정 워크스페이스(workspaceId)의 활성화 여부 및 잔여 크레딧을 점검하고,
- * 에이전트 파이프라인(트렌드 발굴 -> 카피라이팅 -> 크리틱 검수 -> 필요 시 재작성 루프)을 오케스트레이션합니다.
+ * 에이전트 파이프라인(트렌드 발굴 -> 카피라이팅 -> 크리틱 검수)을 오케스트레이션합니다.
  * 
  * 파이프라인 흐름:
  * 1. 워크스페이스 검증 (is_active 및 크레딧 차감 여부 확인)
  * 2. 에이전트 1 (Trend Finder) 실행 -> 마케팅 주제 및 영문 슬러그 발굴, DB에 'pending' 상태로 신규 포스트 인서트
- *   3. 에이전트 2 (Copywriter) & 에이전트 3 (Critic) 루프 실행
- *    - 코드 치환 후에도 80점 미만이면 LLM 재작성은 최대 3회까지 진행합니다.
+ *   3. 에이전트 2 (Copywriter) & 에이전트 3 (Critic) 1회 실행
+ *    - 미달 시 실측 글자 수와 감점 사유만 기록하고, 전체 재작성·점수 보정은 하지 않습니다.
  * 4. 최종 원고 데이터를 DB에 저장하고 마케팅 포스트 상태를 'drafted'로 업데이트
  * 5. 워크스페이스의 used_credits를 1 증가시키고 tone_rotation_index를 1 증가시켜 다음 톤 로테이션 대비
  */
@@ -97,14 +96,13 @@ export async function runMarketingOrchestrator(
     };
   }
 
-  // 3. 에이전트 2 & 에이전트 3 재작성 루프 (최대 3회 수정)
+  // 3. 에이전트 2 카피라이팅 후 에이전트 3 검수 1회
   try {
     let currentFeedback: string | undefined = undefined;
     let currentDraft: any = null;
     let currentScore = 0;
-    let revisionCount = 0;
-    let criticPassed = false;
-    let cappedByBlogStyle = false;
+    const revisionCount = 0;
+    const repaired_fields: string[] = [];
 
     const { data: profileWorkspace } = await supabaseAdmin
       .from('workspaces')
@@ -120,109 +118,13 @@ export async function runMarketingOrchestrator(
       });
     }
 
-    const MAX_REVISIONS = 3;
-    const sponsoredLoop = isSponsorshipExplicitlyTrue((profileWorkspace || workspace) as Record<string, unknown>);
-    let loopReport = inspectBlogBodies({
-      seoContent: '',
-      naverContent: '',
-      cafeContent: '',
-      targetUrl: resolvePublicUrl(profileWorkspace?.target_url),
-      sponsored: sponsoredLoop,
-      industry: profileWorkspace?.industry || workspace.industry,
-      valueProposition: profileWorkspace?.value_proposition,
+    const copywritingResult = await runCopywriter({
+      workspaceId,
+      topic,
+      toneType,
+      photoAnalysis,
     });
-
-    while (revisionCount <= MAX_REVISIONS) {
-      if (revisionCount === 0 || !currentDraft) {
-        const copywritingResult = await runCopywriter({
-          workspaceId,
-          topic,
-          toneType,
-          criticFeedback: currentFeedback,
-          previousDraft: currentDraft || undefined,
-          photoAnalysis,
-        });
-        currentDraft = copywritingResult;
-      } else if (loopReport.failed) {
-        const repaired = repairFailedChannels({
-          seoContent: currentDraft.seo_content,
-          naverContent: currentDraft.naver_content,
-          cafeContent: currentDraft.naver_cafe_content || unpackNaverChannels(currentDraft).cafeBody,
-          report: loopReport,
-          targetUrl: profileWorkspace?.target_url,
-          sponsored: sponsoredLoop,
-          valueProposition: profileWorkspace?.value_proposition,
-          industry: profileWorkspace?.industry || workspace.industry,
-        });
-        currentDraft = {
-          ...currentDraft,
-          seo_content: repaired.seo_content,
-          naver_content: repaired.naver_content,
-          naver_cafe_content: repaired.naver_cafe_content,
-        };
-        console.warn('[CRITIC_REPAIR]', {
-          revision_count: revisionCount,
-          repaired_fields: repaired.repaired_fields,
-        });
-      }
-
-      const criticResult = await runCriticAgent(workspaceId, {
-        seo_title: currentDraft.seo_title,
-        seo_content: currentDraft.seo_content,
-        threads_body: currentDraft.threads_body,
-        threads_first_comment: currentDraft.threads_first_comment,
-        card_slides: currentDraft.card_slides,
-        short_script: currentDraft.short_script,
-        naver_title: currentDraft.naver_title,
-        naver_content: currentDraft.naver_content,
-        naver_cafe_title: currentDraft.naver_cafe_title,
-        naver_cafe_content: currentDraft.naver_cafe_content,
-        category_tags: currentDraft.category_tags,
-      }, { photoAnalysis });
-
-      loopReport = inspectBlogBodies({
-        seoContent: currentDraft.seo_content,
-        naverContent: currentDraft.naver_content,
-        cafeContent: currentDraft.naver_cafe_content,
-        targetUrl: resolvePublicUrl(profileWorkspace?.target_url),
-        sponsored: sponsoredLoop,
-        industry: profileWorkspace?.industry || workspace.industry,
-        valueProposition: profileWorkspace?.value_proposition,
-      });
-
-      const loopCounts = measureChannelChars({
-        seoContent: currentDraft.seo_content,
-        naverContent: currentDraft.naver_content,
-        cafeContent: currentDraft.naver_cafe_content,
-      });
-      const fail_reasons = collectFailReasons(loopReport);
-      console.warn('[CRITIC_MEASURE]', {
-        revision_count: revisionCount,
-        guide_chars: loopCounts.guide_chars,
-        blog_chars: loopCounts.blog_chars,
-        cafe_chars: loopCounts.cafe_chars,
-        fail_reasons,
-        critic_score: criticResult.score,
-      });
-
-      currentScore = criticResult.score;
-      currentFeedback = `${buildRevisionBrief({
-        score: criticResult.score,
-        report: loopReport,
-        criticNotes: `${criticResult.feedback || ''}\n${criticResult.suggested_modifications || ''}`,
-      })}\n${formatChannelMeasureLog(loopCounts, loopReport)}`.trim();
-      criticPassed = criticResult.passed && criticResult.score >= 80 && !loopReport.failed;
-      cappedByBlogStyle = loopReport.failed;
-
-      if (criticPassed || revisionCount >= MAX_REVISIONS) {
-        break;
-      }
-      if (!loopReport.failed) {
-        break;
-      }
-
-      revisionCount++;
-    }
+    currentDraft = copywritingResult;
 
     const sponsored = isSponsorshipExplicitlyTrue((profileWorkspace || {}) as Record<string, unknown>);
     currentDraft.seo_content = finalizeBlogBody({
@@ -258,7 +160,21 @@ export async function runMarketingOrchestrator(
     currentDraft.threads_body = stripPlaceholderUrls(currentDraft.threads_body || '');
     currentDraft.threads_first_comment = stripPlaceholderUrls(currentDraft.threads_first_comment || '');
 
-    let finalBlogReport = inspectBlogBodies({
+    const criticResult = await runCriticAgent(workspaceId, {
+      seo_title: currentDraft.seo_title,
+      seo_content: currentDraft.seo_content,
+      threads_body: currentDraft.threads_body,
+      threads_first_comment: currentDraft.threads_first_comment,
+      card_slides: currentDraft.card_slides,
+      short_script: currentDraft.short_script,
+      naver_title: currentDraft.naver_title,
+      naver_content: currentDraft.naver_content,
+      naver_cafe_title: currentDraft.naver_cafe_title,
+      naver_cafe_content: currentDraft.naver_cafe_content,
+      category_tags: currentDraft.category_tags,
+    }, { photoAnalysis });
+
+    const finalBlogReport = inspectBlogBodies({
       seoContent: currentDraft.seo_content,
       naverContent: currentDraft.naver_content,
       cafeContent: currentDraft.naver_cafe_content,
@@ -267,36 +183,13 @@ export async function runMarketingOrchestrator(
       industry: profileWorkspace?.industry,
       valueProposition: profileWorkspace?.value_proposition,
     });
-    if (finalBlogReport.failed) {
-      const repaired = repairFailedChannels({
-        seoContent: currentDraft.seo_content,
-        naverContent: currentDraft.naver_content,
-        cafeContent: currentDraft.naver_cafe_content,
-        report: finalBlogReport,
-        targetUrl: profileWorkspace?.target_url,
-        sponsored,
-        valueProposition: profileWorkspace?.value_proposition,
-        industry: profileWorkspace?.industry,
-      });
-      currentDraft.seo_content = repaired.seo_content;
-      currentDraft.naver_content = repaired.naver_content;
-      currentDraft.naver_cafe_content = repaired.naver_cafe_content;
-      finalBlogReport = inspectBlogBodies({
-        seoContent: currentDraft.seo_content,
-        naverContent: currentDraft.naver_content,
-        cafeContent: currentDraft.naver_cafe_content,
-        targetUrl: resolvePublicUrl(profileWorkspace?.target_url),
-        sponsored,
-        industry: profileWorkspace?.industry,
-        valueProposition: profileWorkspace?.value_proposition,
-      });
-    }
     const finalCounts = measureChannelChars({
       seoContent: currentDraft.seo_content,
       naverContent: currentDraft.naver_content,
       cafeContent: currentDraft.naver_cafe_content,
     });
     const fail_reasons = collectFailReasons(finalBlogReport);
+    currentScore = criticResult.score;
     console.warn('[CRITIC_MEASURE_FINAL]', {
       revision_count: revisionCount,
       guide_chars: finalCounts.guide_chars,
@@ -304,6 +197,7 @@ export async function runMarketingOrchestrator(
       cafe_chars: finalCounts.cafe_chars,
       fail_reasons,
       critic_score: currentScore,
+      repaired_fields,
     });
     if (finalBlogReport.failed) {
       const warning = blogStyleWarning(finalBlogReport);
@@ -313,13 +207,14 @@ export async function runMarketingOrchestrator(
         report: finalBlogReport,
       })}\n${warning}\n${formatChannelMeasureLog(finalCounts, finalBlogReport)}`.trim();
       console.warn(warning);
-    } else if (cappedByBlogStyle && currentScore < 80) {
-      currentScore = 80;
+    } else if (currentScore >= 80 && criticResult.passed) {
       currentFeedback = `통과\n${formatChannelMeasureLog(finalCounts, finalBlogReport)}`;
-    } else if (currentScore >= 80) {
-      currentFeedback = currentFeedback || '통과';
     } else {
-      currentFeedback = `${currentFeedback || ''}\n${formatChannelMeasureLog(finalCounts, finalBlogReport)}`.trim();
+      currentFeedback = `${buildRevisionBrief({
+        score: currentScore,
+        report: finalBlogReport,
+        criticNotes: `${criticResult.feedback || ''}\n${criticResult.suggested_modifications || ''}`,
+      })}\n${formatChannelMeasureLog(finalCounts, finalBlogReport)}`.trim();
     }
 
     // 4. 성공 시 마케팅 포스트 상태를 'drafted'로 최종 승급 업데이트

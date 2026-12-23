@@ -2,14 +2,12 @@ import { Muxer, ArrayBufferTarget } from 'mp4-muxer';
 import { formatCoverHeadline } from './coverHeadline';
 import { forceTtsPronunciation, toSubtitleDisplayText } from './ttsPronunciation';
 import { BGM_FADE_OUT_SEC, BGM_MIX_GAIN, resolveBgmSrc } from './bgmPresets';
-import { isUserUploadedImageUrl } from './sceneImageFallbacks';
-import { genreMood, isUsablePhotoUrl } from './genreMediaGuard';
 
 /**
  * 브라우저 자체 숏폼 영상 합성 엔진 (Browser-Side Short Video Maker with TTS Sync)
  * - WebCodecs (H.264 + AAC) + mp4-muxer 로 인스타/유튜브/틱톡 호환 표준 MP4를 생성합니다.
  * - WebCodecs 미지원 환경에서만 MediaRecorder (video/mp4 우선) 로 폴백합니다.
- * - OpenAI TTS 오디오를 씬 타임라인에 맞춰 믹싱하고, Ken Burns·자막과 동기화합니다.
+ * - OpenAI TTS 오디오를 씬 타임라인에 맞춰 믹싱하고, 9:16 배경·1줄 카피·1줄 자막만 합성합니다.
  */
 
 export interface VideoMakerScene {
@@ -70,7 +68,6 @@ export async function generateBrowserShortVideo(options: VideoMakerOptions): Pro
   let audioEncoder: AudioEncoder | null = null;
   let bgmSource: AudioBufferSourceNode | null = null;
   let bgmGain: GainNode | null = null;
-  const loadedVideos: (HTMLVideoElement | null)[] = [];
 
   try {
     // AudioContext 즉시 활성화 시도 (크롬/사파리 미디어 보호 우회)
@@ -162,58 +159,8 @@ export async function generateBrowserShortVideo(options: VideoMakerOptions): Pro
       throw new Error('Canvas 2D Context를 초기화할 수 없습니다.');
     }
 
-    // 5. 카드뉴스 이미지 및 씬별 비디오 클립 로드
-    const loadedImages: (HTMLImageElement | null)[] = [];
-    onProgress?.('리소스 이미지·영상을 로드하는 중...');
-
-    const photorealFlags: boolean[] = scenes.map(() => false);
-    const usedMediaUrls = new Set<string>();
-
-    for (let i = 0; i < scenes.length; i++) {
-      const photorealUrl = (scenes[i].imageUrl || '').trim();
-      const cardUrl = i < cardImageUrls.length ? cardImageUrls[i] : undefined;
-      let loaded: HTMLImageElement | null = null;
-      let usedPhotoreal = false;
-
-      if (photorealUrl && isUsablePhotoUrl(photorealUrl, industry) && !usedMediaUrls.has(photorealUrl)) {
-        try {
-          loaded = await loadImageWithTimeout(
-            photorealUrl,
-            photorealUrl.startsWith('data:') ? 15000 : 8000
-          );
-          usedPhotoreal = true;
-          usedMediaUrls.add(photorealUrl);
-        } catch (err: any) {
-          console.warn(`[BROWSER VIDEO MAKER] Failed to load photoreal image ${i + 1}:`, err.message);
-        }
-      }
-      if (!loaded && cardUrl && !usedMediaUrls.has(cardUrl)) {
-        try {
-          loaded = await loadImageWithTimeout(cardUrl, 3000);
-          usedMediaUrls.add(cardUrl);
-        } catch (err: any) {
-          console.warn(`[BROWSER VIDEO MAKER] Failed to load slide image ${i + 1}:`, err.message);
-        }
-      }
-
-      loadedImages.push(loaded);
-      photorealFlags[i] = usedPhotoreal && !!loaded;
-
-      const videoUrl = scenes[i]?.videoUrl;
-      if (videoUrl && !usedMediaUrls.has(videoUrl)) {
-        try {
-          const vid = await loadVideoWithTimeout(videoUrl, 8000);
-          loadedVideos.push(vid);
-          usedMediaUrls.add(videoUrl);
-          console.log(`[BROWSER VIDEO MAKER] Loaded scene video ${i + 1}.`);
-        } catch (err: any) {
-          console.warn(`[BROWSER VIDEO MAKER] Failed to load scene video ${i + 1}:`, err.message);
-          loadedVideos.push(null);
-        }
-      } else {
-        loadedVideos.push(null);
-      }
-    }
+    // 5. 9:16 최소 경로: 이미지·카드·실사 폴백 없이 배경+카피+자막만 합성합니다.
+    onProgress?.('숏폼 배경·자막 합성 준비 중...');
 
     // 6. WebCodecs H.264+AAC MP4 우선, 미지원 시에만 MediaRecorder(video/mp4) 폴백
     const webCodecsConfig = await probeWebCodecsMp4(width, height, fps);
@@ -435,15 +382,10 @@ export async function generateBrowserShortVideo(options: VideoMakerOptions): Pro
       }
 
       const scene = scenes[currentSceneIdx];
-      const image = loadedImages[currentSceneIdx];
-      const videoEl = loadedVideos[currentSceneIdx];
-      const prevImage = currentSceneIdx > 0 ? loadedImages[currentSceneIdx - 1] : null;
-      const prevVideo = currentSceneIdx > 0 ? loadedVideos[currentSceneIdx - 1] : null;
       const sceneRange = sceneTimeRanges[currentSceneIdx];
       
       // 현재 활성화된 장면에 진입한 이후 흐른 시간 및 진행율 계산
       const timeInScene = Math.max(0, nowClock - sceneRange.startTime);
-      const progressInScene = Math.min(1.0, timeInScene / sceneRange.duration);
 
       // 진척도 백분율 피드백
       const percent = Math.floor((frameIndex / totalFrames) * 100);
@@ -611,17 +553,6 @@ export async function generateBrowserShortVideo(options: VideoMakerOptions): Pro
       console.warn('[BGM CLEANUP ERROR]', bgmStopErr);
     }
     try {
-      loadedVideos.forEach((v) => {
-        if (!v) return;
-        try {
-          v.pause();
-          v.removeAttribute('src');
-          v.load();
-        } catch (_) {}
-      });
-    } catch (_) {}
-
-    try {
       if (recorder && recorder.state !== 'inactive') {
         recorder.stop();
       }
@@ -644,188 +575,6 @@ export async function generateBrowserShortVideo(options: VideoMakerOptions): Pro
   }
 }
 
-/**
- * CORS 오류 대비 타임아웃 적용 이미지 로더
- */
-function loadVideoWithTimeout(url: string, timeoutMs: number): Promise<HTMLVideoElement> {
-  return new Promise((resolve, reject) => {
-    const video = document.createElement('video');
-    video.muted = true;
-    video.loop = true;
-    video.playsInline = true;
-    video.crossOrigin = 'anonymous';
-    video.preload = 'auto';
-    video.setAttribute('playsinline', 'true');
-
-    const timer = setTimeout(() => {
-      video.src = '';
-      reject(new Error('Video loading timed out.'));
-    }, timeoutMs);
-
-    video.onloadeddata = () => {
-      clearTimeout(timer);
-      resolve(video);
-    };
-    video.onerror = () => {
-      clearTimeout(timer);
-      reject(new Error('Video failed to load.'));
-    };
-    video.src = url;
-    video.load();
-  });
-}
-
-function drawMediaCover(
-  ctx: CanvasRenderingContext2D,
-  source: CanvasImageSource,
-  cx: number,
-  cy: number,
-  boxW: number,
-  boxH: number,
-  alignY: 'center' | 'bottom' | 'lower' = 'center'
-) {
-  const sw = (source as HTMLVideoElement).videoWidth || (source as HTMLImageElement).width || boxW;
-  const sh = (source as HTMLVideoElement).videoHeight || (source as HTMLImageElement).height || boxH;
-  const r = sw / Math.max(1, sh);
-  const boxR = boxW / boxH;
-  let dw = boxW;
-  let dh = boxH;
-  if (r > boxR) {
-    dw = boxH * r;
-    dh = boxH;
-  } else {
-    dw = boxW;
-    dh = boxW / r;
-  }
-  const dx = cx - dw / 2;
-  let dy = cy - dh / 2;
-  if (alignY === 'bottom') {
-    dy = cy + boxH / 2 - dh;
-  } else if (alignY === 'lower') {
-    const overflow = Math.max(0, dh - boxH);
-    dy = cy - dh / 2 + overflow * 0.28;
-  }
-  ctx.drawImage(source, dx, dy, dw, dh);
-}
-
-function drawSceneCardMedia(
-  ctx: CanvasRenderingContext2D,
-  video: HTMLVideoElement | null,
-  image: HTMLImageElement | null,
-  cardX: number,
-  cardY: number,
-  cardW: number,
-  cardH: number,
-  scale: number,
-  panX: number,
-  alignBottom = false
-) {
-  const source = video || image;
-  if (!source) return;
-  ctx.translate(cardX + cardW / 2 + panX, cardY + cardH / 2);
-  ctx.scale(scale, scale);
-  drawMediaCover(ctx, source, 0, 0, cardW, cardH, alignBottom ? 'bottom' : 'center');
-}
-
-function syncSceneVideo(
-  videos: (HTMLVideoElement | null)[],
-  activeIdx: number,
-  timeInScene: number
-) {
-  videos.forEach((v, idx) => {
-    if (!v) return;
-    if (idx === activeIdx) {
-      if (v.paused) {
-        v.play().catch(() => {});
-      }
-      if (v.duration && Number.isFinite(v.duration) && v.duration > 0) {
-        const target = timeInScene % v.duration;
-        if (Math.abs(v.currentTime - target) > 0.35) {
-          try { v.currentTime = target; } catch (_) {}
-        }
-      }
-    } else if (!v.paused) {
-      v.pause();
-    }
-  });
-}
-
-function drawHighlightedSubtitle(
-  ctx: CanvasRenderingContext2D,
-  text: string,
-  centerX: number,
-  y: number,
-  canvasWidth: number
-) {
-  const words = text.split(/\s+/).filter(Boolean);
-  if (words.length === 0) return;
-
-  const fontFamily = '"Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif';
-  const maxW = canvasWidth * 0.86;
-  let fontSize = 58;
-
-  const applyFont = () => {
-    ctx.font = `900 ${fontSize}px ${fontFamily}`;
-  };
-  const gapFor = () => Math.max(10, fontSize * 0.28);
-  const measureLine = (ws: string[]) => {
-    applyFont();
-    if (ws.length === 0) return 0;
-    const gap = gapFor();
-    return ws.reduce((sum, w) => sum + ctx.measureText(w).width, 0) + gap * (ws.length - 1);
-  };
-
-  applyFont();
-  while (fontSize > 40 && measureLine(words) > maxW) {
-    fontSize -= 2;
-  }
-
-  let lines: string[][] = [words];
-  if (measureLine(words) > maxW && words.length >= 2) {
-    let splitAt = Math.ceil(words.length / 2);
-    for (let i = 1; i < words.length; i++) {
-      const left = words.slice(0, i);
-      const right = words.slice(i);
-      if (measureLine(left) <= maxW && measureLine(right) <= maxW) {
-        splitAt = i;
-        break;
-      }
-    }
-    lines = [words.slice(0, splitAt), words.slice(splitAt)].filter((l) => l.length > 0);
-    while (fontSize > 32 && lines.some((l) => measureLine(l) > maxW)) {
-      fontSize -= 2;
-    }
-  }
-
-  ctx.textBaseline = 'middle';
-  ctx.lineJoin = 'round';
-  ctx.miterLimit = 2;
-  ctx.shadowColor = 'rgba(0, 0, 0, 0.9)';
-  ctx.shadowBlur = 14;
-  ctx.shadowOffsetX = 4;
-  ctx.shadowOffsetY = 5;
-  ctx.strokeStyle = '#000000';
-  ctx.lineWidth = Math.max(8, Math.round(fontSize * 0.17));
-  ctx.textAlign = 'left';
-
-  const lineGap = fontSize + 16;
-  const startY = lines.length === 1 ? y : y - lineGap / 2;
-
-  lines.forEach((ws, lineIdx) => {
-    applyFont();
-    const gap = gapFor();
-    const widths = ws.map((w) => ctx.measureText(w).width);
-    const total = widths.reduce((a, b) => a + b, 0) + gap * (ws.length - 1);
-    let x = centerX - total / 2;
-    const ly = startY + lineIdx * lineGap;
-    ws.forEach((word, i) => {
-      ctx.strokeText(word, x, ly);
-      ctx.fillStyle = lineIdx === 0 && i === 0 ? '#FFD600' : '#FFFFFF';
-      ctx.fillText(word, x, ly);
-      x += widths[i] + gap;
-    });
-  });
-}
 
 function fitOneLineText(
   ctx: CanvasRenderingContext2D,
@@ -887,49 +636,6 @@ function lastSceneHeadline(
   return candidates[0] || '지금 바로 확인해 보세요';
 }
 
-function drawEditorialStill(
-  ctx: CanvasRenderingContext2D,
-  width: number,
-  height: number,
-  industry?: string
-) {
-  const mood = genreMood(industry);
-  const grad = ctx.createLinearGradient(0, 0, 0, height);
-  grad.addColorStop(0, mood.cover);
-  grad.addColorStop(1, mood.background);
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, width, height);
-  ctx.strokeStyle = mood.line;
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(120, 360);
-  ctx.lineTo(280, 360);
-  ctx.stroke();
-}
-
-function loadImageWithTimeout(url: string, timeoutMs: number): Promise<HTMLImageElement> {
-  return new Promise((resolve, reject) => {
-    const img = new Image();
-    img.crossOrigin = 'anonymous'; // CORS 우회용 설정 필수
-    
-    const timer = setTimeout(() => {
-      img.src = '';
-      reject(new Error('Image loading timed out.'));
-    }, timeoutMs);
-
-    img.onload = () => {
-      clearTimeout(timer);
-      resolve(img);
-    };
-
-    img.onerror = () => {
-      clearTimeout(timer);
-      reject(new Error('Image failed to load.'));
-    };
-
-    img.src = url;
-  });
-}
 
 /**
  * 테마 그라데이션 배경 생성기 (폴백 작동 시 수려함 제공)
@@ -989,82 +695,6 @@ function drawRoundRect(
   ctx.closePath();
 }
 
-/**
- * 상단 후킹 헤드라인을 쇼츠용 2줄(흰/노랑)로 어절 단위 분할 — 글자 중간 자르기 없음
- */
-function splitHookHeadline(title: string): string[] {
-  const clean = title.replace(/[\r\n]+/g, ' ').replace(/\s+/g, ' ').trim();
-  if (!clean) return ['지금 바로 확인하세요'];
-
-  const bySep = clean.split(/\s*[|/·•]\s*/).map((s) => s.trim()).filter(Boolean);
-  if (bySep.length >= 2) {
-    return [bySep[0], bySep.slice(1).join(' ')];
-  }
-
-  const words = clean.split(' ').filter(Boolean);
-  if (words.length === 1) {
-    if (clean.length <= 16) return [clean, '지금 바로 확인하세요'];
-    return [clean];
-  }
-
-  const target = Math.max(10, Math.ceil(clean.length / 2));
-  let line1 = words[0];
-  let i = 1;
-  while (i < words.length - 1 && `${line1} ${words[i]}`.length <= target) {
-    line1 = `${line1} ${words[i]}`;
-    i++;
-  }
-  const line2 = words.slice(i).join(' ').trim();
-  if (!line2) return [line1, '지금 바로 확인하세요'];
-  return [line1, line2];
-}
-
-/**
- * 성우 대사를 공백 어절 단위로 묶어 한 프레임 10~18자, 최소 2어절로 분할.
- * "수 있거든요."처럼 짧은 꼬리는 앞 프레임에 병합한다.
- */
-function getShortSubtitleChunks(text: string): string[] {
-  const clean = text.replace(/[\r\n]+/g, ' ').replace(/\s+/g, ' ').trim();
-  if (!clean) return [''];
-
-  const words = clean.split(' ').filter(Boolean);
-  const chunks: string[] = [];
-  let current = '';
-
-  const wordCount = (s: string) => s.split(/\s+/).filter(Boolean).length;
-
-  for (const word of words) {
-    const next = current ? `${current} ${word}` : word;
-    const nextWords = wordCount(next);
-    // 한 프레임 10~18자, 최소 2어절을 채울 때까지 이어 붙임
-    if (next.length <= 18 && (next.length < 10 || nextWords < 2 || next.length <= 16)) {
-      current = next;
-      continue;
-    }
-    if (next.length <= 18) {
-      current = next;
-      continue;
-    }
-    if (current && wordCount(current) >= 2 && current.length >= 10) {
-      chunks.push(current);
-      current = word;
-    } else {
-      current = next;
-    }
-  }
-  if (current) chunks.push(current);
-
-  // 짧은 꼬리("수 있거든요.")는 앞 프레임에 병합
-  for (let i = chunks.length - 1; i >= 1; i--) {
-    const w = wordCount(chunks[i]);
-    const tooShort = w < 2 || chunks[i].length < 10;
-    if (!tooShort) continue;
-    chunks[i - 1] = `${chunks[i - 1]} ${chunks[i]}`;
-    chunks.splice(i, 1);
-  }
-
-  return chunks.length > 0 ? chunks : [clean];
-}
 
 type WebCodecsMp4Config = {
   videoConfig: VideoEncoderConfig;
@@ -1238,41 +868,4 @@ async function encodeAudioBufferAac(encoder: AudioEncoder, buffer: AudioBuffer):
     encoder.encode(audioData);
     audioData.close();
   }
-}
-
-function seekVideoElement(video: HTMLVideoElement, time: number): Promise<void> {
-  return new Promise((resolve) => {
-    let settled = false;
-    const finish = () => {
-      if (settled) return;
-      settled = true;
-      video.removeEventListener('seeked', finish);
-      resolve();
-    };
-
-    if (!Number.isFinite(time)) {
-      finish();
-      return;
-    }
-
-    const maxT = Number.isFinite(video.duration) && video.duration > 0 ? video.duration - 0.001 : time;
-    const clamped = Math.max(0, Math.min(time, maxT));
-    if (Math.abs(video.currentTime - clamped) < 0.025) {
-      finish();
-      return;
-    }
-
-    const timer = window.setTimeout(finish, 160);
-    video.addEventListener('seeked', () => {
-      window.clearTimeout(timer);
-      finish();
-    });
-    try {
-      video.pause();
-      video.currentTime = clamped;
-    } catch (_) {
-      window.clearTimeout(timer);
-      finish();
-    }
-  });
 }

@@ -349,7 +349,6 @@ ${revisionSection}
     });
 
     // 금지어·상투어는 finalizeBlogBody의 코드 치환을 먼저 적용합니다.
-    // LLM 재작성은 오케스트레이터에서 최대 3회까지 수행합니다.
 
     if (result.card_slides?.[0]?.title) {
       result.card_slides[0].title = clampCoverTitle(result.card_slides[0].title);
