@@ -4,7 +4,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { toggleWorkspaceActive, triggerManualGeneration, retryFailedPost, updateWorkspaceTheme, updateWorkspaceProfile, updatePostImagesAndRerender, regenerateCardNewsWithAi, generatePaidShortformMagazineScenes } from './actions';
 import type { Workspace, MarketingPost } from '../../lib/marketing/types';
 import AIChatWidget from './AIChatWidget';
-import { generateBrowserShortVideo } from '../../lib/media/browserVideoMaker';
+import { generateBrowserShortVideo, saveShortformVideo, shortformFileExtension, unlockShortformAudio } from '../../lib/media/browserVideoMaker';
 import { fillMissingSceneImageUrls, isUserUploadedImageUrl } from '../../lib/media/sceneImageFallbacks';
 import { countCharsNoSpace, finalizeBlogBody, isSponsorshipExplicitlyTrue, summarizeCriticFail } from '../../lib/agents/blogPipeline';
 import { TTS_PRONUNCIATION_VERSION } from '../../lib/media/ttsPronunciation';
@@ -231,6 +231,7 @@ export default function DashboardClient({ workspace, initialPosts }: DashboardCl
 
   // 숏폼 비디오 합성 상태 (post.id별 맵 구조 저장형)
   const [videoUrls, setVideoUrls] = useState<Record<string, string>>({});
+  const [videoBlobs, setVideoBlobs] = useState<Record<string, Blob>>({});
   const [videoExtensions, setVideoExtensions] = useState<Record<string, string>>({});
   const [videoGeneratings, setVideoGeneratings] = useState<Record<string, boolean>>({});
   const [videoProgresses, setVideoProgresses] = useState<Record<string, string>>({});
@@ -244,6 +245,7 @@ export default function DashboardClient({ workspace, initialPosts }: DashboardCl
 
   // 현재 모달에 활성화된 포스트의 숏폼 상태 조회기
   const currentVideoUrl = selectedPost ? videoUrls[selectedPost.id] || null : null;
+  const currentVideoBlob = selectedPost ? videoBlobs[selectedPost.id] || null : null;
   const currentVideoExtension = selectedPost ? videoExtensions[selectedPost.id] || '.mp4' : '.mp4';
   const currentVideoGenerating = selectedPost ? videoGeneratings[selectedPost.id] || false : false;
   const currentVideoProgress = selectedPost ? videoProgresses[selectedPost.id] || '' : '';
@@ -333,8 +335,21 @@ export default function DashboardClient({ workspace, initialPosts }: DashboardCl
       return;
     }
 
+    try {
+      await unlockShortformAudio();
+    } catch (audioUnlockErr) {
+      console.warn('[SHORT VIDEO] AudioContext unlock failed:', audioUnlockErr);
+    }
+
     setVideoGeneratings(prev => ({ ...prev, [postId]: true }));
     setVideoUrls(prev => {
+      const next = { ...prev };
+      const prevUrl = next[postId];
+      if (prevUrl) URL.revokeObjectURL(prevUrl);
+      delete next[postId];
+      return next;
+    });
+    setVideoBlobs(prev => {
       const next = { ...prev };
       delete next[postId];
       return next;
@@ -504,8 +519,9 @@ export default function DashboardClient({ workspace, initialPosts }: DashboardCl
         }
       });
 
-      const extension = '.mp4';
+      const extension = shortformFileExtension(blob);
       setVideoExtensions(prev => ({ ...prev, [postId]: extension }));
+      setVideoBlobs(prev => ({ ...prev, [postId]: blob }));
       const url = URL.createObjectURL(blob);
       setVideoUrls(prev => ({ ...prev, [postId]: url }));
       setVideoProgresses(prev => ({ ...prev, [postId]: '숏폼 영상 제작 완료!' }));
@@ -1132,8 +1148,8 @@ export default function DashboardClient({ workspace, initialPosts }: DashboardCl
 
       {/* 5. 복사용 모달 창 구현 */}
       {selectedPost && (
-        <div className="fixed inset-0 bg-slate-900/30 backdrop-blur-[2px] z-50 flex items-center justify-center p-4">
-          <div className="bg-white border border-slate-200 w-full max-w-2xl rounded-2xl overflow-x-hidden break-words shadow-sm flex flex-col max-h-[85vh]">
+        <div className="fixed inset-0 bg-slate-900/30 backdrop-blur-[2px] z-50 flex items-center justify-center p-2 sm:p-4">
+          <div className="bg-white border border-slate-200 w-full max-w-2xl rounded-2xl overflow-x-hidden break-words shadow-sm flex flex-col max-h-[92vh] sm:max-h-[85vh]">
             {/* 모달 헤더 */}
             <div className="p-5 border-b border-slate-100 flex items-center justify-between bg-slate-50/50">
               <div>
@@ -1495,7 +1511,7 @@ export default function DashboardClient({ workspace, initialPosts }: DashboardCl
                           배경 모션 스타일을 고른 뒤, AI 성우와 카드뉴스·자막을 한 번에 세로형 영상으로 합성합니다.
                         </p>
                       </div>
-                      <div className="flex items-center gap-3 shrink-0">
+                      <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 w-full sm:w-auto sm:shrink-0">
                         {selectedPost && ttsAudiosCache[`${selectedPost.id}::${ttsVoicePersona}`] && (
                           <label className="flex items-center gap-1.5 text-xs text-slate-500 font-bold cursor-pointer select-none bg-white hover:bg-slate-100 border border-slate-200 px-3 py-2 rounded-lg shadow-sm transition">
                             <input
@@ -1514,14 +1530,19 @@ export default function DashboardClient({ workspace, initialPosts }: DashboardCl
                         )}
                         <button
                           type="button"
-                          onClick={(e) => {
+                          onClick={async (e) => {
                             e.preventDefault();
                             e.stopPropagation();
+                            try {
+                              await unlockShortformAudio();
+                            } catch (audioUnlockErr) {
+                              console.warn('[SHORT VIDEO] AudioContext unlock failed:', audioUnlockErr);
+                            }
                             const cacheKey = selectedPost ? `${selectedPost.id}::${ttsVoicePersona}` : '';
                             handleGenerateShortVideo(cacheKey ? !!forceRegenerateTts[cacheKey] : false);
                           }}
                           disabled={currentVideoGenerating}
-                          className={`text-xs font-extrabold px-4 py-2 rounded-lg cursor-pointer transition shadow-sm whitespace-nowrap ${
+                          className={`w-full sm:w-auto text-xs font-extrabold px-4 py-2.5 rounded-lg cursor-pointer transition shadow-sm whitespace-nowrap ${
                             currentVideoGenerating
                               ? 'bg-slate-100 text-slate-400 cursor-not-allowed border border-slate-200'
                               : 'bg-indigo-600 hover:bg-indigo-700 text-white hover:scale-105 active:scale-95'
@@ -1661,25 +1682,38 @@ export default function DashboardClient({ workspace, initialPosts }: DashboardCl
                           <span>🎉</span> 자동 생성 완료된 숏폼 미리보기 (소리 포함)
                         </span>
                         
-                        {/* 스마트폰 프레임 디자인의 비디오 플레이어 */}
-                        <div className="relative border-[6px] border-slate-200 rounded-3xl overflow-hidden shadow-sm bg-slate-50 w-[200px] aspect-[9/16] flex items-center justify-center">
+                        {/* 모바일 폭에 맞춘 9:16 미리보기 */}
+                        <div className="relative border-[6px] border-slate-200 rounded-3xl overflow-hidden shadow-sm bg-black w-full max-w-[min(86vw,320px)] aspect-[9/16] flex items-center justify-center">
                           <video
                             src={currentVideoUrl}
                             controls
                             loop
-                            autoPlay
                             playsInline
-                            className="w-full h-full object-cover"
+                            preload="metadata"
+                            className="w-full h-full object-contain bg-black"
                           />
                         </div>
 
-                        <div className="flex flex-wrap gap-3 justify-center">
+                        <div className="flex flex-wrap gap-3 justify-center w-full">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (!currentVideoBlob || !selectedPost) return;
+                              void saveShortformVideo(
+                                currentVideoBlob,
+                                `${selectedPost.seo_title || 'short_form_video'}${currentVideoExtension}`
+                              );
+                            }}
+                            className="inline-flex items-center justify-center gap-1.5 text-xs bg-indigo-600 hover:bg-indigo-700 text-white font-bold px-4 py-2.5 rounded-lg shadow-sm transition hover:scale-105 active:scale-95 cursor-pointer w-full sm:w-auto"
+                          >
+                            <span>⬇️ 완성된 숏폼 영상 저장/다운로드</span>
+                          </button>
                           <a
                             href={currentVideoUrl}
                             download={`${selectedPost.seo_title || 'short_form_video'}${currentVideoExtension}`}
-                            className="inline-flex items-center gap-1.5 text-xs bg-indigo-600 hover:bg-indigo-700 text-white font-bold px-4 py-2.5 rounded-lg shadow-sm transition hover:scale-105 active:scale-95 cursor-pointer"
+                            className="inline-flex items-center justify-center gap-1.5 text-xs bg-white hover:bg-slate-50 border border-slate-200 text-slate-800 font-bold px-4 py-2.5 rounded-lg shadow-sm transition hover:scale-105 active:scale-95 cursor-pointer w-full sm:w-auto"
                           >
-                            <span>⬇️ 완성된 숏폼 영상 다운로드</span>
+                            <span>파일로 받기</span>
                           </a>
 
                           <button

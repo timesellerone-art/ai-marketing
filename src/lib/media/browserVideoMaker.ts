@@ -7,9 +7,72 @@ import { isPixabayImageUrl, pixabayProxyUrl } from './pixabayImages';
 /**
  * 브라우저 자체 숏폼 영상 합성 엔진 (Browser-Side Short Video Maker with TTS Sync)
  * - WebCodecs (H.264 + AAC) + mp4-muxer 로 인스타/유튜브/틱톡 호환 표준 MP4를 생성합니다.
- * - WebCodecs 미지원 환경에서만 MediaRecorder (video/mp4 우선) 로 폴백합니다.
- * - OpenAI TTS 오디오를 씬 타임라인에 맞춰 믹싱하고, 9:16 배경·1줄 카피·1줄 자막만 합성합니다.
+ * - WebCodecs 미지원 환경에서는 MediaRecorder로 녹화하며, video/mp4를 우선하고 미지원 시 video/webm으로 폴백합니다.
+ * - OpenAI TTS 오디오를 씬 타임라인에 맞춰 믹싱하고, Pixabay 켄 번즈 배경·1줄 카피·1줄 자막만 합성합니다.
  */
+
+let sharedAudioCtx: AudioContext | null = null;
+
+function createAudioContext(): AudioContext {
+  const Ctor = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+  return new Ctor();
+}
+
+/** 사용자 탭 제스처 안에서 호출해 모바일 AudioContext를 깨웁니다. */
+export async function unlockShortformAudio(): Promise<AudioContext> {
+  if (!sharedAudioCtx || sharedAudioCtx.state === 'closed') {
+    sharedAudioCtx = createAudioContext();
+  }
+  if (sharedAudioCtx.state === 'suspended') {
+    await sharedAudioCtx.resume();
+  }
+  try {
+    const silent = sharedAudioCtx.createBuffer(1, 1, sharedAudioCtx.sampleRate || 22050);
+    const source = sharedAudioCtx.createBufferSource();
+    source.buffer = silent;
+    source.connect(sharedAudioCtx.destination);
+    source.start(0);
+  } catch (_) {}
+  return sharedAudioCtx;
+}
+
+export function shortformFileExtension(blob: Blob): '.mp4' | '.webm' {
+  return /webm/i.test(blob.type || '') ? '.webm' : '.mp4';
+}
+
+/** 모바일은 공유 시트로 저장하고, 그 외 환경은 다운로드합니다. */
+export async function saveShortformVideo(blob: Blob, filename: string): Promise<void> {
+  const type = blob.type || (filename.endsWith('.webm') ? 'video/webm' : 'video/mp4');
+  const file = new File([blob], filename, { type });
+  const nav = navigator as Navigator & { canShare?: (data?: ShareData) => boolean };
+  if (typeof nav.share === 'function' && typeof nav.canShare === 'function') {
+    try {
+      if (nav.canShare({ files: [file] })) {
+        await nav.share({ files: [file], title: filename });
+        return;
+      }
+    } catch (err: unknown) {
+      if (err instanceof DOMException && err.name === 'AbortError') return;
+    }
+  }
+
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = filename;
+  anchor.rel = 'noopener';
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+
+  const isIos =
+    /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  if (isIos) {
+    window.open(url, '_blank', 'noopener');
+  }
+  window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}
 
 export interface VideoMakerScene {
   timeframe?: string;
@@ -63,21 +126,17 @@ export async function generateBrowserShortVideo(options: VideoMakerOptions): Pro
   const fps = 30;
 
   // 1. Web Audio API 초기화 및 MediaStreamDestination 생성 (오디오-비디오 병합 목적)
-  const audioCtx = new (window.AudioContext || (window as any).webkitAudioContext)();
+  const audioCtx = await unlockShortformAudio();
   let recorder: MediaRecorder | null = null;
   let videoEncoder: VideoEncoder | null = null;
   let audioEncoder: AudioEncoder | null = null;
   let bgmSource: AudioBufferSourceNode | null = null;
   let bgmGain: GainNode | null = null;
+  let canvas: HTMLCanvasElement | null = null;
 
   try {
-    // AudioContext 즉시 활성화 시도 (크롬/사파리 미디어 보호 우회)
-    try {
-      if (audioCtx.state === 'suspended') {
-        await audioCtx.resume();
-      }
-    } catch (e) {
-      console.warn('[BROWSER VIDEO MAKER] Failed to auto-resume AudioContext:', e);
+    if (audioCtx.state === 'suspended') {
+      await audioCtx.resume();
     }
 
     // 업종별 BGM 로드. 실패해도 TTS만으로 렌더링을 계속합니다.
@@ -151,14 +210,19 @@ export async function generateBrowserShortVideo(options: VideoMakerOptions): Pro
       totalFrames
     });
 
-    // 4. 가상 캔버스 엘리먼트 생성
-    const canvas = document.createElement('canvas');
+    // 4. 가상 캔버스 엘리먼트 생성. iOS captureStream은 DOM에 붙은 캔버스를 더 안정적으로 기록합니다.
+    canvas = document.createElement('canvas');
     canvas.width = width;
     canvas.height = height;
+    canvas.setAttribute('playsinline', 'true');
+    canvas.style.cssText =
+      'position:fixed;left:-9999px;top:0;width:1px;height:1px;opacity:0;pointer-events:none;';
+    document.body.appendChild(canvas);
     const ctx = canvas.getContext('2d');
     if (!ctx) {
       throw new Error('Canvas 2D Context를 초기화할 수 없습니다.');
     }
+    const drawCanvas = canvas;
 
     // 5. Pixabay 이미지 조회 후 씬별 켄 번즈 배경을 준비합니다.
     onProgress?.('Pixabay 장면 이미지 확인 중...');
@@ -259,26 +323,30 @@ export async function generateBrowserShortVideo(options: VideoMakerOptions): Pro
     }
 
     if (!useWebCodecs) {
-      const canvasStream = canvas.captureStream(fps);
+      if (typeof MediaRecorder === 'undefined' || typeof drawCanvas.captureStream !== 'function') {
+        throw new Error('이 브라우저는 숏폼 영상 녹화를 지원하지 않습니다.');
+      }
+      const canvasStream = drawCanvas.captureStream(fps);
       const combinedStream = new MediaStream();
       canvasStream.getVideoTracks().forEach((track) => combinedStream.addTrack(track));
       audioDest.stream.getAudioTracks().forEach((track) => combinedStream.addTrack(track));
 
-      const mimeType = pickMediaRecorderMp4Mime();
-      console.log(`[BROWSER VIDEO MAKER] WebCodecs unavailable — MediaRecorder fallback: ${mimeType || '(browser default)'}`);
+      const picked = pickMediaRecorderMime();
+      const mimeType = picked?.mimeType;
+      console.log(`[BROWSER VIDEO MAKER] WebCodecs unavailable — MediaRecorder: ${mimeType || '(browser default)'}`);
 
       const chunks: Blob[] = [];
-      recorder = new MediaRecorder(
-        combinedStream,
-        mimeType && MediaRecorder.isTypeSupported(mimeType) ? { mimeType } : undefined
-      );
+      recorder = mimeType
+        ? new MediaRecorder(combinedStream, { mimeType })
+        : new MediaRecorder(combinedStream);
       recorder.ondataavailable = (e) => {
         if (e.data && e.data.size > 0) chunks.push(e.data);
       };
+      const recordedType = (mimeType || recorder.mimeType || 'video/webm').split(';')[0] || 'video/webm';
       recordingPromise = new Promise<Blob>((resolve, reject) => {
         if (!recorder) return reject(new Error('MediaRecorder가 초기화되지 않았습니다.'));
         recorder.onstop = () => {
-          resolve(new Blob(chunks, { type: 'video/mp4' }));
+          resolve(new Blob(chunks, { type: recordedType }));
         };
         recorder.onerror = (err) => reject(err);
       });
@@ -289,7 +357,8 @@ export async function generateBrowserShortVideo(options: VideoMakerOptions): Pro
       await audioCtx.resume();
     }
     if (recorder && recorder.state !== 'recording') {
-      recorder.start();
+      // timeslice를 주면 iOS Safari에서 긴 MP4 녹화가 중간에 멈추는 현상을 줄입니다.
+      recorder.start(1000);
     }
 
     const sceneTimeRanges: { startTime: number; endTime: number; duration: number }[] = [];
@@ -484,7 +553,7 @@ export async function generateBrowserShortVideo(options: VideoMakerOptions): Pro
           });
         }
         const timestamp = frameIndex * frameDurationUs;
-        const frame = new VideoFrame(canvas, {
+        const frame = new VideoFrame(drawCanvas, {
           timestamp,
           duration: frameDurationUs,
           alpha: 'discard',
@@ -515,15 +584,13 @@ export async function generateBrowserShortVideo(options: VideoMakerOptions): Pro
       audioEncoder = null;
     } else {
       if (recorder && recorder.state !== 'inactive') {
+        try { recorder.requestData(); } catch (_) {}
         recorder.stop();
       }
       if (!recordingPromise) {
         throw new Error('영상 인코더를 초기화하지 못했습니다.');
       }
       finalVideoBlob = await recordingPromise;
-      if (finalVideoBlob.type !== 'video/mp4') {
-        finalVideoBlob = new Blob([finalVideoBlob], { type: 'video/mp4' });
-      }
     }
     onProgress?.('100%');
     return finalVideoBlob;
@@ -552,8 +619,17 @@ export async function generateBrowserShortVideo(options: VideoMakerOptions): Pro
     } catch (_) {}
 
     try {
+      if (canvas?.parentNode) {
+        canvas.parentNode.removeChild(canvas);
+      }
+    } catch (_) {}
+
+    try {
       if (audioCtx && audioCtx.state !== 'closed') {
         await audioCtx.close();
+      }
+      if (sharedAudioCtx === audioCtx) {
+        sharedAudioCtx = null;
       }
     } catch (closeErr) {
       console.warn('[AUDIO CONTEXT CLOSE ERROR IN FINALLY]', closeErr);
@@ -786,17 +862,34 @@ async function probeWebCodecsMp4(
   return null;
 }
 
-function pickMediaRecorderMp4Mime(): string | undefined {
-  const candidates = [
+function pickMediaRecorderMime(): { mimeType: string; extension: '.mp4' | '.webm' } | undefined {
+  if (typeof MediaRecorder === 'undefined' || typeof MediaRecorder.isTypeSupported !== 'function') {
+    return undefined;
+  }
+  const mp4Candidates = [
     'video/mp4;codecs=avc1.4d002a,mp4a.40.2',
     'video/mp4;codecs=avc1.42001f,mp4a.40.2',
     'video/mp4;codecs=avc1,mp4a.40.2',
     'video/mp4',
   ];
-  for (const mime of candidates) {
+  const webmCandidates = [
+    'video/webm;codecs=vp9,opus',
+    'video/webm;codecs=vp8,opus',
+    'video/webm;codecs=vp9',
+    'video/webm;codecs=vp8',
+    'video/webm',
+  ];
+  for (const mime of mp4Candidates) {
     try {
-      if (typeof MediaRecorder !== 'undefined' && MediaRecorder.isTypeSupported(mime)) {
-        return mime;
+      if (MediaRecorder.isTypeSupported(mime)) {
+        return { mimeType: mime, extension: '.mp4' };
+      }
+    } catch (_) {}
+  }
+  for (const mime of webmCandidates) {
+    try {
+      if (MediaRecorder.isTypeSupported(mime)) {
+        return { mimeType: mime, extension: '.webm' };
       }
     } catch (_) {}
   }
