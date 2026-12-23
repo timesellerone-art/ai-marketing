@@ -427,10 +427,13 @@ export default function DashboardClient({ workspace, initialPosts }: DashboardCl
           });
           const stockData = stockRes.ok ? await stockRes.json() : { urls: [] };
           const urls: string[] = Array.isArray(stockData?.urls) ? stockData.urls : [];
+          const usedStock = new Set<string>();
           sceneVideoUrls = scenes.map((_, idx) => {
             if (uploadedSceneUrls[idx]) return undefined;
-            if (urls.length === 0) return undefined;
-            return idx === scenes.length - 1 ? urls[0] : urls[idx % urls.length];
+            const nextUrl = urls.find((url) => url && !usedStock.has(url));
+            if (!nextUrl) return undefined;
+            usedStock.add(nextUrl);
+            return nextUrl;
           });
         } catch {
           sceneVideoUrls = scenes.map(() => undefined);
@@ -468,7 +471,9 @@ export default function DashboardClient({ workspace, initialPosts }: DashboardCl
           || selectedPost.card_slides?.[idx]?.imageUrl
           || undefined
       );
-      sceneImageUrls = fillMissingSceneImageUrls(sceneImageUrls, currentWorkspace.industry);
+      sceneImageUrls = fillMissingSceneImageUrls(sceneImageUrls, currentWorkspace.industry).map((url, idx) =>
+        sceneVideoUrls[idx] && !uploadedSceneUrls[idx] ? undefined : url
+      );
 
       // 3단계: 비디오 및 오디오 렌더링 합성 실행
       setVideoProgresses(prev => ({ ...prev, [postId]: '카드뉴스·자막·음성 영상 합성 중... (합성 엔진 초기화 중...)' }));
@@ -1859,8 +1864,8 @@ export default function DashboardClient({ workspace, initialPosts }: DashboardCl
                 <div className="space-y-2">
                   <input type="hidden" name="manualCardVisualStyle" value={cardVisualStyle === 'user_photo' ? 'user_photo' : 'simple'} />
                   {[
-                    { id: 'simple' as const, label: '📝 기본 카드뉴스 (정적 폴백)', desc: '업로드 사진이 없으면 업종별 실내·오브제 정적 이미지로 4:5 슬라이드를 만듭니다. (기본값)' },
-                    { id: 'user_photo' as const, label: '📸 내 사진 직접 첨부 (매장·시공)', desc: '직접 올린 1~5장 사진 위에 매거진 텍스트를 오버레이합니다.' },
+                    { id: 'simple' as const, label: '📝 기본 카드뉴스', desc: '표지는 업로드 사진 또는 장르 허용 실사를 쓰고, 없으면 에디토리얼 타이포 카드로 만듭니다. (기본값)' },
+                    { id: 'user_photo' as const, label: '📸 내 사진 직접 첨부 (매장·시공)', desc: '올린 사진이 있으면 표지에 쓰고, 없어도 에디토리얼 카드로 생성합니다.' },
                   ].map((mode) => {
                     const selected = cardVisualStyle === mode.id;
                     return (
@@ -1894,7 +1899,7 @@ export default function DashboardClient({ workspace, initialPosts }: DashboardCl
               <div className="border-t border-slate-100 pt-4">
                 <label className="block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-2">
                   {cardVisualStyle === 'user_photo'
-                    ? '📸 매장·시공 사진 첨부 (1~5장 필수)'
+                    ? '📸 매장·시공 사진 첨부 (선택 · 최대 5장)'
                     : '📸 내 사진 첨부하기 (선택 · 최대 5장)'}
                 </label>
                 <div className="flex items-center gap-2 flex-wrap">

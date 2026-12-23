@@ -7,6 +7,7 @@ import {
   stockAllowKeywords,
   stockSearchQueries,
 } from '../../../../lib/media/stockVideoFilters';
+import { stockHitMeetsAllowlist } from '../../../../lib/media/genreMediaGuard';
 
 export async function POST(req: NextRequest) {
   try {
@@ -32,12 +33,11 @@ export async function POST(req: NextRequest) {
     for (const query of queries) {
       const hits = await searchPixabayVertical(pixabayKey, query, industry);
       ranked.push(...hits);
+      if (uniqueRanked(ranked).some((item) => item.score >= 2)) break;
     }
 
-    const unique = uniqueRanked(ranked);
-    const hookSafe = unique.filter((item) => !hookLooksWeak(item.tags, industry) && item.score >= 0);
-    const ordered = (hookSafe.length > 0 ? hookSafe : unique.filter((item) => item.score >= 0));
-    const urls = ordered.map((item) => item.url);
+    const unique = uniqueRanked(ranked).filter((item) => item.score >= 2 && !hookLooksWeak(item.tags, industry));
+    const urls = unique.map((item) => item.url);
 
     return NextResponse.json({
       urls,
@@ -45,7 +45,8 @@ export async function POST(req: NextRequest) {
       primaryQuery: defaults.primaryQuery,
       fallbackQuery: defaults.fallbackQuery,
       topic,
-      usedFallback: hookSafe.length === 0,
+      usedFallback: false,
+      source: urls.length > 0 ? 'allowlist' : 'no_photo_template',
     });
   } catch (error: any) {
     console.error('[STOCK VIDEO ERROR]', error?.message || error);
@@ -78,7 +79,7 @@ async function searchPixabayVertical(
 
   for (const hit of hits) {
     const tags = String(hit?.tags || '');
-    if (hitLooksUnsafe(tags, safeQuery)) continue;
+    if (hitLooksUnsafe(tags, safeQuery) || !stockHitMeetsAllowlist(tags, industry)) continue;
     const picked = pickVerticalMp4(hit);
     if (!picked) continue;
     ranked.push({

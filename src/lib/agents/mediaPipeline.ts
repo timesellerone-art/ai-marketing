@@ -5,8 +5,9 @@ import { requestShortVideoGeneration } from '../media/shortVideoWorker';
 import { attachAiMagazineBackgrounds } from '../media/magazineBackgrounds';
 import { alignCoverCopyToBackground } from '../media/coverCopyAlign';
 import { inspectBackgroundVisual } from '../media/photoVision';
-import { isUserUploadedImageUrl, photorealFallbackAt, photorealFallbackPool } from '../media/sceneImageFallbacks';
-import { dropDefaultExcludedSlides } from '../media/cardDisplay';
+import { isUserUploadedImageUrl } from '../media/sceneImageFallbacks';
+import { resolveBlogCoverPhoto, resolvePriorityPhoto } from '../media/genreMediaGuard';
+import { dropDefaultExcludedSlides, normalizeEditorialCardDeck } from '../media/cardDisplay';
 import type { CardSlide, CardVisualStyle, MarketingPost, ShortScript } from '../marketing/types';
 
 /**
@@ -304,26 +305,31 @@ async function prepareSlidesForVisualStyle(
   visualStyle: CardVisualStyle,
   allowPaidAi = false
 ) {
-  const slides = dropDefaultExcludedSlides([...(post.card_slides || [])]);
+  const rawSlides = dropDefaultExcludedSlides([...(post.card_slides || [])]);
+  const coverUpload = rawSlides
+    .flatMap((slide) => [slide.imageUrl, slide.backgroundImageUrl])
+    .find((url) => isUserUploadedImageUrl(url));
+  const slides = normalizeEditorialCardDeck(rawSlides);
 
-  const hasUserPhotos = slides.some(
-    (slide) => isUserUploadedImageUrl(slide.imageUrl) || isUserUploadedImageUrl(slide.backgroundImageUrl)
-  );
+  const assignCover = (slide: CardSlide, candidateUrl?: string | null): CardSlide => {
+    const resolved = resolveBlogCoverPhoto({
+      industry: workspace.industry,
+      uploadedUrl: coverUpload,
+      candidateUrl,
+    });
+    return {
+      ...slide,
+      imageUrl: resolved.url,
+      backgroundImageUrl: resolved.url,
+    };
+  };
 
-  if (visualStyle === 'user_photo' || hasUserPhotos) {
-    const nextSlides: CardSlide[] = [];
-    for (let idx = 0; idx < slides.length; idx++) {
-      const slide = slides[idx];
-      const userUrl = [slide.imageUrl, slide.backgroundImageUrl].find((url) => isUserUploadedImageUrl(url));
-      const resolved = userUrl || photorealFallbackAt(workspace.industry, idx);
-      nextSlides.push({
-        ...slide,
-        imageUrl: resolved,
-        backgroundImageUrl: resolved,
-      });
-    }
-    return nextSlides;
-  }
+  const editorialRest = (deck: CardSlide[]) =>
+    deck.map((slide, idx) =>
+      idx === 0
+        ? slide
+        : { ...slide, imageUrl: undefined, backgroundImageUrl: undefined }
+    );
 
   if (allowPaidAi && visualStyle === 'ai_magazine') {
     try {
@@ -336,23 +342,18 @@ async function prepareSlidesForVisualStyle(
         valueProposition: workspace.value_proposition || '',
         topic: post.topic,
       });
-      return generated.map((slide, idx) => {
-        const visual = (slide.backgroundImageUrl || slide.imageUrl || '').trim() || photorealFallbackAt(workspace.industry, idx);
-        return { ...slide, imageUrl: visual, backgroundImageUrl: visual };
+      const next = generated.map((slide, idx) => {
+        if (idx > 0) return { ...slide, imageUrl: undefined, backgroundImageUrl: undefined };
+        const visual = (slide.backgroundImageUrl || slide.imageUrl || '').trim();
+        return assignCover(slide, visual);
       });
+      return editorialRest(next);
     } catch (err: any) {
-      console.warn('[MEDIA PIPELINE] Paid AI backgrounds failed, using static fallbacks:', err?.message || err);
+      console.warn('[MEDIA PIPELINE] Paid AI backgrounds failed, using allowlist or no_photo_template:', err?.message || err);
     }
   }
 
-  return slides.map((slide, idx) => {
-    const visual = photorealFallbackAt(workspace.industry, idx);
-    return {
-      ...slide,
-      imageUrl: visual,
-      backgroundImageUrl: visual,
-    };
-  });
+  return editorialRest(slides.map((slide, idx) => (idx === 0 ? assignCover(slide, slide.backgroundImageUrl || slide.imageUrl) : slide)));
 }
 
 async function alignPreparedMedia(
@@ -375,17 +376,17 @@ async function screenGeneratedBackgrounds(slides: CardSlide[], industry?: string
   for (let idx = 0; idx < slides.length; idx++) {
     const slide = slides[idx];
     const bg = (slide.backgroundImageUrl || '').trim();
-    if (!bg || isUserUploadedImageUrl(bg) || isUserUploadedImageUrl(slide.imageUrl)) {
-      nextSlides.push(slide);
+    if (idx > 0 || !bg || isUserUploadedImageUrl(bg) || isUserUploadedImageUrl(slide.imageUrl)) {
+      nextSlides.push(idx > 0 ? { ...slide, imageUrl: undefined, backgroundImageUrl: undefined } : slide);
       continue;
     }
     const inspection = await inspectBackgroundVisual({ url: bg });
     const stockFallback = /images\.unsplash\.com/i.test(bg);
     const collision = inspection.prominentSignage || (!stockFallback && inspection.readableText);
     if (collision) {
-      const fallback = await pickSignageSafeFallback(industry, idx);
-      console.warn(`[MEDIA PIPELINE] Slide ${idx + 1} background had signage/text, replaced with close-up fallback.`);
-      nextSlides.push({ ...slide, backgroundImageUrl: fallback, imageUrl: slide.imageUrl && isUserUploadedImageUrl(slide.imageUrl) ? slide.imageUrl : fallback });
+      const fallback = resolvePriorityPhoto({ industry, slotIndex: 0, allowStockPhoto: true }).url;
+      console.warn(`[MEDIA PIPELINE] Slide ${idx + 1} background had signage/text, replaced with allowlist or no_photo_template.`);
+      nextSlides.push({ ...slide, backgroundImageUrl: fallback, imageUrl: fallback });
       continue;
     }
     nextSlides.push(slide);
@@ -393,14 +394,3 @@ async function screenGeneratedBackgrounds(slides: CardSlide[], industry?: string
   return nextSlides;
 }
 
-async function pickSignageSafeFallback(industry: string | null | undefined, sceneIndex: number): Promise<string> {
-  const pool = photorealFallbackPool(industry);
-  for (let offset = 0; offset < pool.length; offset++) {
-    const candidate = pool[(sceneIndex + offset) % pool.length];
-    const inspection = await inspectBackgroundVisual({ url: candidate });
-    if (!inspection.prominentSignage) {
-      return candidate;
-    }
-  }
-  return photorealFallbackAt(industry, sceneIndex);
-}

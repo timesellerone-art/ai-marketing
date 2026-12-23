@@ -1,5 +1,10 @@
 import type { CardSlide } from '../marketing/types';
-import { photorealFallbackAt, photorealFallbackPool } from './sceneImageFallbacks';
+import { normalizeEditorialCardDeck } from './cardDisplay';
+import {
+  isUserUploadedImageUrl,
+  resolveBlogCoverPhoto,
+  resolvePriorityPhoto,
+} from './genreMediaGuard';
 
 const EVIDENCE_HINTS = [
   '영업',
@@ -17,7 +22,13 @@ const EVIDENCE_HINTS = [
 ];
 
 export function resolveSlideVisualUrl(slide: CardSlide, industry: string | undefined, index: number): string {
-  return (slide.backgroundImageUrl || slide.imageUrl || '').trim() || photorealFallbackAt(industry, index);
+  if (index > 0) return '';
+  const uploaded = [slide.backgroundImageUrl, slide.imageUrl].find((url) => isUserUploadedImageUrl(url));
+  return resolveBlogCoverPhoto({
+    industry,
+    uploadedUrl: uploaded,
+    candidateUrl: slide.backgroundImageUrl || slide.imageUrl,
+  }).url;
 }
 
 export async function embedImageAsDataUrl(url: string): Promise<string | null> {
@@ -44,44 +55,43 @@ export async function resolveRenderableSlideImage(
   industry: string | undefined,
   index: number
 ): Promise<string> {
-  const candidates = [
-    slide.backgroundImageUrl,
-    slide.imageUrl,
-    ...photorealFallbackPool(industry).map((_, offset) => photorealFallbackAt(industry, index + offset)),
-  ]
-    .map((url) => (url || '').trim())
-    .filter(Boolean);
+  if (index > 0) return '';
 
-  const seen = new Set<string>();
-  for (const candidate of candidates) {
-    if (seen.has(candidate)) continue;
-    seen.add(candidate);
-    const embedded = await embedImageAsDataUrl(candidate);
-    if (embedded) return embedded;
+  const uploaded = [slide.backgroundImageUrl, slide.imageUrl].find((url) => isUserUploadedImageUrl(url));
+  const resolved = resolvePriorityPhoto({
+    industry,
+    uploadedUrl: uploaded,
+    candidateUrl: slide.backgroundImageUrl || slide.imageUrl,
+    slotIndex: 0,
+  });
+  if (resolved.mode === 'no_photo_template' || !resolved.url) return '';
+
+  const embedded = await embedImageAsDataUrl(resolved.url);
+  if (embedded) return embedded;
+
+  if (resolved.mode === 'user_photo') {
+    const fallback = resolvePriorityPhoto({ industry, slotIndex: 0, allowStockPhoto: true });
+    if (fallback.url) {
+      const allowlisted = await embedImageAsDataUrl(fallback.url);
+      if (allowlisted) return allowlisted;
+    }
   }
-
-  throw new Error(`Slide ${index + 1} has no renderable visual after fallback retries.`);
+  return '';
 }
 
 export async function prepareRenderableSlides(
   slides: CardSlide[],
   industry?: string
 ): Promise<CardSlide[]> {
+  const deck = normalizeEditorialCardDeck(slides);
   const prepared: CardSlide[] = [];
-  for (let i = 0; i < slides.length; i++) {
-    try {
-      const visual = await resolveRenderableSlideImage(slides[i], industry, i);
-      prepared.push({
-        ...slides[i],
-        imageUrl: visual,
-        backgroundImageUrl: visual,
-      });
-    } catch (err: any) {
-      console.warn(`[CARD VISUALS] Slide ${i + 1} has no visual, excluding it:`, err?.message || err);
-    }
-  }
-  if (prepared.length === 0) {
-    throw new Error('No card slides have a renderable visual.');
+  for (let i = 0; i < deck.length; i++) {
+    const visual = await resolveRenderableSlideImage(deck[i], industry, i);
+    prepared.push({
+      ...deck[i],
+      imageUrl: visual,
+      backgroundImageUrl: visual,
+    });
   }
   return prepared;
 }
@@ -126,4 +136,34 @@ export function resolveSlideEvidence(
     if (grounded) return candidate;
   }
   return extractProfileEvidence(valueProposition, industry);
+}
+
+export function splitEditorialItems(title: string, description: string): string[] {
+  const source = `${description || ''}\n${title || ''}`;
+  const parts = source
+    .split(/\n+|•|·|(?:^|\s)\d+[\.\)]\s+|(?:^|\s)[-–]\s+/)
+    .map((part) => part.replace(/\s+/g, ' ').trim())
+    .filter((part) => part.length >= 2);
+  const unique = Array.from(new Set(parts));
+  if (unique.length >= 2) return unique.slice(0, 3);
+  const sentence = (description || title || '').replace(/\s+/g, ' ').trim();
+  return sentence ? [sentence] : ['확인할 내용을 순서대로 살펴보세요.'];
+}
+
+export function extractGuideRows(valueProposition?: string, evidence?: string): {
+  hours: Array<{ label: string; value: string }>;
+  location: string;
+} {
+  const source = `${valueProposition || ''} ${evidence || ''}`.replace(/\s+/g, ' ').trim();
+  const sentences = source.split(/(?<=[.!?。]|다\.|요\.|니다\.)\s+/).map((s) => s.trim()).filter(Boolean);
+  const hourHits = sentences.filter((sentence) => /영업|진료|운영|오픈|마감|휴무|평일|주말|토요일|일요일|오전|오후/.test(sentence));
+  const hours = (hourHits.length > 0 ? hourHits : ['프로필에 적힌 운영 시간만 안내합니다.']).slice(0, 4).map((value, idx) => ({
+    label: idx === 0 ? '운영·진료' : `안내 ${idx + 1}`,
+    value: value.length > 36 ? `${value.slice(0, 36).trim()}` : value,
+  }));
+  const locationHit = sentences.find((sentence) => /위치|주소|찾아오|역 |로\d|길 /.test(sentence));
+  return {
+    hours,
+    location: locationHit ? (locationHit.length > 42 ? locationHit.slice(0, 42).trim() : locationHit) : '방문 전 위치 안내를 확인해 주세요.',
+  };
 }

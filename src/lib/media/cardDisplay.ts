@@ -21,7 +21,53 @@ export function dropDefaultExcludedSlides<T extends Pick<CardSlide, 'title' | 'd
   return kept.length > 0 ? kept : source.slice(0, 1);
 }
 
-/** 저장된 아웃트로·빈 POINT 장은 표시 목록에서 제외합니다. */
+function asSlide(slide: Partial<CardSlide> | undefined, slideNumber: number, fallbackTitle: string, fallbackDescription: string): CardSlide {
+  return {
+    slide_number: slideNumber,
+    title: (slide?.title || fallbackTitle).trim() || fallbackTitle,
+    description: (slide?.description || fallbackDescription).trim() || fallbackDescription,
+    evidence: slide?.evidence,
+    imageUrl: slide?.imageUrl,
+    backgroundImageUrl: slide?.backgroundImageUrl,
+  };
+}
+
+/** 카드뉴스는 표지 1장 + 정보 2장 + 안내 1장, 총 4장으로 맞춥니다. */
+export function normalizeEditorialCardDeck(slides: CardSlide[] | null | undefined): CardSlide[] {
+  const kept = dropDefaultExcludedSlides(slides).filter(Boolean);
+  const cover = kept[0];
+  const last = kept.length > 1 ? kept[kept.length - 1] : undefined;
+  const middle = kept.length > 2 ? kept.slice(1, -1) : kept.slice(1);
+  const infoSource = middle.length > 0 ? middle : kept.slice(0, 1);
+
+  const infoA = asSlide(
+    infoSource[0],
+    2,
+    cover?.title || '핵심 정보',
+    cover?.description || '방문 전에 확인할 내용을 정리했습니다.'
+  );
+  const infoB = asSlide(
+    infoSource[1] || infoSource[0],
+    3,
+    '확인 체크리스트',
+    infoSource[0]?.description || cover?.description || '필요한 항목을 순서대로 확인하세요.'
+  );
+  const guide = asSlide(
+    last && last !== cover ? last : cover,
+    4,
+    '운영 안내',
+    last?.description || cover?.description || '시간과 위치, 예약 방법을 확인하세요.'
+  );
+
+  return [
+    asSlide(cover, 1, '안내', '자세한 내용은 카드에서 확인하세요.'),
+    { ...infoA, imageUrl: undefined, backgroundImageUrl: undefined },
+    { ...infoB, imageUrl: undefined, backgroundImageUrl: undefined },
+    { ...guide, imageUrl: undefined, backgroundImageUrl: undefined },
+  ];
+}
+
+/** 저장된 아웃트로·빈 POINT 장은 표시 목록에서 제외하고, 4장 구성은 그대로 보여 줍니다. */
 export function visibleCardImageUrls(
   urls: string[] | null | undefined,
   slides?: Array<Pick<CardSlide, 'title' | 'description'> & { imageUrl?: string | null; backgroundImageUrl?: string | null }> | null
@@ -30,17 +76,16 @@ export function visibleCardImageUrls(
   if (images.length === 0) return images;
 
   const sourceSlides = slides || [];
-  const legacyRender = sourceSlides.length > 0 && sourceSlides.every((slide) => !slideHasVisual(slide));
   const visibleIndexes = images
     .map((_, idx) => idx)
     .filter((idx) => {
       const slide = sourceSlides[idx];
       if (isLegacyOutroSlide(slide) || isEmptyPointSlide(slide)) return false;
-      if (legacyRender && sourceSlides.length >= 5 && idx === sourceSlides.length - 1) return false;
-      if (legacyRender && idx > 0 && idx < sourceSlides.length - 1) return false;
       return true;
     });
 
-  if (visibleIndexes.length > 0) return visibleIndexes.map((idx) => images[idx]).filter(Boolean);
-  return images.slice(0, 1);
+  const visible = (visibleIndexes.length > 0 ? visibleIndexes.map((idx) => images[idx]) : images).filter(Boolean);
+  return visible.slice(0, 4);
 }
+
+export { slideHasVisual };

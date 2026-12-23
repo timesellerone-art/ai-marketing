@@ -310,27 +310,10 @@ export async function triggerManualGeneration(
       receivedImageCount: receivedImages.length,
     });
 
-    const strictPhotoMode = options?.strictPhotoMode === true || MANUAL_GENERATION_STRICT_PHOTO_MODE;
     if (receivedStyle === 'user_photo' && receivedImages.length === 0) {
-      if (strictPhotoMode) {
-        const error =
-          `[actions.ts triggerManualGeneration] 내 사진 직접 첨부 모드에서는 1장 이상의 사진을 올려 주세요.` +
-          ` received visualStyle=${JSON.stringify(visualStyle ?? null)}` +
-          ` visualStyleType=${received.visualStyleType}` +
-          ` normalizedStyle=${receivedStyle}` +
-          ` base64Type=${received.base64ImagesType}` +
-          ` base64Count=${received.base64Count}` +
-          ` usableImageCount=${receivedImages.length}` +
-          ` workspaceId=${received.workspaceId}` +
-          ` strictPhotoMode=true`;
-        console.error(error, received);
-        return { success: false, error };
-      }
-
-      console.warn('[actions.ts triggerManualGeneration] normalized user_photo -> simple due to 0 photos', {
-        before: { visualStyle: receivedStyle, usableImageCount: receivedImages.length },
-        after: { visualStyle: 'simple', usableImageCount: 0 },
-        received,
+      console.log('[actions.ts triggerManualGeneration] 0 photos uses no_photo_template path', {
+        visualStyle: receivedStyle,
+        usableImageCount: 0,
       });
       receivedStyle = 'simple';
     }

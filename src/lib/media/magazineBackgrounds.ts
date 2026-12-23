@@ -2,7 +2,8 @@ import { GoogleGenAI } from '@google/genai';
 import { supabaseAdmin } from '../supabase/admin';
 import type { CardSlide } from '../marketing/types';
 import { inspectBackgroundVisual } from './photoVision';
-import { isUserUploadedImageUrl, photorealFallbackAt } from './sceneImageFallbacks';
+import { isUserUploadedImageUrl } from './sceneImageFallbacks';
+import { normalizeGenre, resolvePriorityPhoto } from './genreMediaGuard';
 
 /**
  * 카드뉴스 슬라이드별 글자 없는 실사 영어 프롬프트를 만들고
@@ -38,25 +39,31 @@ export async function attachAiMagazineBackgrounds(params: {
     });
   } catch (err: any) {
     console.warn('[MAGAZINE BG] Prompt generation failed, using deterministic English fallbacks:', err?.message || err);
-    prompts = slides.map((s) => buildFallbackPrompt(industry, s.title, topic));
+    prompts = slides.map((s, i) => buildFallbackPrompt(industry, s.title, topic, i));
   }
 
   const nextSlides: CardSlide[] = [];
   for (let i = 0; i < slides.length; i++) {
     const slide = slides[i];
     const existingUserUrl = [slide.backgroundImageUrl, slide.imageUrl].find((url) => isUserUploadedImageUrl(url));
-    if (existingUserUrl) {
+    if (existingUserUrl && i === 0) {
       nextSlides.push({ ...slide, imageUrl: existingUserUrl, backgroundImageUrl: existingUserUrl });
       continue;
     }
 
-    const prompt = prompts[i] || buildFallbackPrompt(industry, slide.title, topic);
+    if (i > 0) {
+      nextSlides.push({ ...slide, imageUrl: undefined, backgroundImageUrl: undefined });
+      continue;
+    }
+
+    const prompt = prompts[i] || buildFallbackPrompt(industry, slide.title, topic, i);
+    const fallbackUrl = resolvePriorityPhoto({ industry, slotIndex: 0 }).url;
     try {
       const buffer = await generateSignageSafeSquare(ai, prompt, slide.title, topic);
       if (!buffer) {
         nextSlides.push({
           ...slide,
-          backgroundImageUrl: photorealFallbackAt(industry, i),
+          backgroundImageUrl: fallbackUrl,
         });
         continue;
       }
@@ -66,7 +73,7 @@ export async function attachAiMagazineBackgrounds(params: {
       console.warn(`[MAGAZINE BG] Slide ${i + 1} imagen failed, simple fallback:`, err?.message || err);
       nextSlides.push({
         ...slide,
-        backgroundImageUrl: photorealFallbackAt(industry, i),
+        backgroundImageUrl: fallbackUrl,
       });
     }
   }
@@ -103,13 +110,13 @@ export async function generatePhotorealDataUrls(params: {
       topic,
     });
   } catch {
-    prompts = cardSlides.map((s) => buildFallbackPrompt(industry, s.title, topic));
+    prompts = cardSlides.map((s, i) => buildFallbackPrompt(industry, s.title, topic, i));
   }
 
   const urls: string[] = [];
   for (let i = 0; i < cardSlides.length; i++) {
     try {
-      const prompt = prompts[i] || buildFallbackPrompt(industry, cardSlides[i].title, topic);
+      const prompt = prompts[i] || buildFallbackPrompt(industry, cardSlides[i].title, topic, i);
       const buffer = await generateSignageSafeSquare(ai, prompt, cardSlides[i].title, topic);
       urls.push(buffer ? `data:image/jpeg;base64,${buffer.toString('base64')}` : '');
     } catch (err: any) {
@@ -145,7 +152,8 @@ Rules:
 - Return ONLY a JSON array of strings, one prompt per slide, same order, same length as slides.
 - Each prompt must be English only. Do not include brand names, neighborhood names, city names, romanized place names, or any Korean/Hangul characters.
 - Each prompt must describe a real-world editorial photograph matching the industry context and that slide's meaning.
-- Use only indoor, object, detail, or empathy scenes such as an office worker at a monitor, a private treatment room, or a warmly lit table.
+- Use only indoor, object, detail, or empathy scenes such as a consultation room, stretching or rehab exercise, a warmly lit table, plants and wood interior, or a notebook and pen.
+- Never depict a dental chair, operating room, surgical lights, scrubs or surgical staff, syringes, injections, or an emergency room.
 - Never a building exterior, shop entrance, street view, facade, storefront, alley, or commercial sign.
 - Every prompt MUST include exactly: Korean person in their 30s, East Asian Korean appearance, modern Korean apartment or office context, Korean Won currency if needed, no US dollars, warm natural daylight photography, full color, bright daylight, photorealistic editorial photography, no grayscale, no black and white, no 3D render, no CGI, no architectural visualization, no text, no letters, no signboard, no shop sign, no fascia, no logo, no brand mark, no readable menu, no store name
 - No Caucasian or Western-looking people. No desaturated or monochrome images. No miniature/3D buildings.
@@ -204,8 +212,20 @@ function ensureNoTextClause(prompt: string): string {
   return `${clean}. ${KOREAN_PHOTOREAL_CLAUSE}`;
 }
 
-function buildFallbackPrompt(industry: string, title: string, topic: string): string {
-  return `${KOREAN_PHOTOREAL_CLAUSE}, indoor object or empathy scene such as a monitor desk, private treatment room, or warmly lit table for a ${stripIdentityKeywords(industry, '') || 'local business'}, square 1:1, no watermark, no Caucasian people`;
+const CLINIC_SLOT_SCENES = [
+  'a calm consultation room with warm wood furniture, plants, and two chairs facing each other, no medical equipment',
+  'an indoor stretching or rehab exercise on a mat, casual athletic clothes, no clinic chair and no surgical setting',
+  'a warmly lit interior with plants, wood textures, and soft daylight, no hospital corridor',
+  'a close-up of a notebook and pen on a wooden table, no readable text and no medical tools',
+];
+
+function buildFallbackPrompt(industry: string, title: string, topic: string, slideIndex = 0): string {
+  const industryLabel = stripIdentityKeywords(industry, '') || 'local business';
+  if (normalizeGenre(industry) === 'medical_rehab') {
+    const scene = CLINIC_SLOT_SCENES[slideIndex % CLINIC_SLOT_SCENES.length];
+    return `${KOREAN_PHOTOREAL_CLAUSE}, ${scene} for a ${industryLabel}, square 1:1, no watermark, no Caucasian people, no dental chair, no operating room, no surgical lights, no scrubs, no syringe, no emergency room`;
+  }
+  return `${KOREAN_PHOTOREAL_CLAUSE}, indoor object or empathy scene such as a monitor desk, a consultation table, or a warmly lit table for a ${industryLabel}, square 1:1, no watermark, no Caucasian people`;
 }
 
 async function generateSignageSafeSquare(

@@ -1,4 +1,5 @@
 import { resolveIndustryFamily } from '../agents/styleGuards';
+import { genreStockAllowlist, scoreAllowlistedStockHit, stockHitMeetsAllowlist, stockTagsLookUnsafe } from './genreMediaGuard';
 
 /** 스톡 영상 검색·결과에서 공통으로 막는 장면 */
 export const STOCK_VIDEO_BLACKLIST = [
@@ -99,11 +100,7 @@ export function isSensitiveStockIndustry(industry?: string | null): boolean {
 }
 
 export function stockAllowKeywords(industry?: string | null): string[] {
-  const raw = (industry || '').toLowerCase();
-  if (includesAny(raw, ['설비', '시공', '공사', 'facility', 'hvac', 'plumbing'])) {
-    return FACILITY_ALLOW;
-  }
-  return ALLOW_BY_FAMILY[resolveIndustryFamily(industry)] || ALLOW_BY_FAMILY.general;
+  return genreStockAllowlist(industry);
 }
 
 export function stockSearchQueries(industry?: string | null): { primaryQuery: string; fallbackQuery: string } {
@@ -125,7 +122,7 @@ export function textHitsBlacklist(text: string): boolean {
 }
 
 export function hitLooksUnsafe(tags: string, query = ''): boolean {
-  return textHitsBlacklist(`${tags} ${query}`);
+  return stockTagsLookUnsafe(tags, query) || textHitsBlacklist(`${tags} ${query}`);
 }
 
 export function hookLooksWeak(tags: string, industry?: string | null): boolean {
@@ -137,18 +134,9 @@ export function hookLooksWeak(tags: string, industry?: string | null): boolean {
 export function scoreStockHit(tags: string, industry: string | null | undefined, preferHook: boolean): number {
   const haystack = (tags || '').toLowerCase();
   if (hitLooksUnsafe(haystack)) return -100;
+  if (!stockHitMeetsAllowlist(haystack, industry)) return -20;
   if (preferHook && hookLooksWeak(haystack, industry)) return -50;
-
-  let score = 0;
-  for (const keyword of stockAllowKeywords(industry)) {
-    const parts = keyword.split(/\s+/).filter((part) => part.length >= 4);
-    if (haystack.includes(keyword)) score += 6;
-    else if (parts.some((part) => haystack.includes(part))) score += 2;
-  }
-  if (preferHook && /(person|people|woman|man|patient|client|worker|stretch|therapy|consult)/.test(haystack)) {
-    score += 3;
-  }
-  return score;
+  return scoreAllowlistedStockHit(haystack, industry);
 }
 
 export function sanitizeStockQuery(value: string): string {

@@ -2,7 +2,8 @@ import { Muxer, ArrayBufferTarget } from 'mp4-muxer';
 import { formatCoverHeadline } from './coverHeadline';
 import { toSubtitleDisplayText, toTtsSpeechText } from './ttsPronunciation';
 import { BGM_FADE_OUT_SEC, BGM_MIX_GAIN, resolveBgmSrc } from './bgmPresets';
-import { isUserUploadedImageUrl, photorealFallbackPool } from './sceneImageFallbacks';
+import { isUserUploadedImageUrl } from './sceneImageFallbacks';
+import { genreMood, isUsablePhotoUrl } from './genreMediaGuard';
 
 /**
  * 브라우저 자체 숏폼 영상 합성 엔진 (Browser-Side Short Video Maker with TTS Sync)
@@ -152,28 +153,30 @@ export async function generateBrowserShortVideo(options: VideoMakerOptions): Pro
     onProgress?.('리소스 이미지·영상을 로드하는 중...');
 
     const photorealFlags: boolean[] = scenes.map(() => false);
-    const fallbackPool = photorealFallbackPool(industry);
+    const usedMediaUrls = new Set<string>();
 
     for (let i = 0; i < scenes.length; i++) {
       const photorealUrl = (scenes[i].imageUrl || '').trim();
-      const cardUrl = cardImageUrls.length > 0 ? cardImageUrls[i % cardImageUrls.length] : undefined;
+      const cardUrl = i < cardImageUrls.length ? cardImageUrls[i] : undefined;
       let loaded: HTMLImageElement | null = null;
       let usedPhotoreal = false;
 
-      if (photorealUrl) {
+      if (photorealUrl && isUsablePhotoUrl(photorealUrl, industry) && !usedMediaUrls.has(photorealUrl)) {
         try {
           loaded = await loadImageWithTimeout(
             photorealUrl,
             photorealUrl.startsWith('data:') ? 15000 : 8000
           );
           usedPhotoreal = true;
+          usedMediaUrls.add(photorealUrl);
         } catch (err: any) {
           console.warn(`[BROWSER VIDEO MAKER] Failed to load photoreal image ${i + 1}:`, err.message);
         }
       }
-      if (!loaded && cardUrl) {
+      if (!loaded && cardUrl && !usedMediaUrls.has(cardUrl)) {
         try {
           loaded = await loadImageWithTimeout(cardUrl, 3000);
+          usedMediaUrls.add(cardUrl);
         } catch (err: any) {
           console.warn(`[BROWSER VIDEO MAKER] Failed to load slide image ${i + 1}:`, err.message);
         }
@@ -183,10 +186,11 @@ export async function generateBrowserShortVideo(options: VideoMakerOptions): Pro
       photorealFlags[i] = usedPhotoreal && !!loaded;
 
       const videoUrl = scenes[i]?.videoUrl;
-      if (videoUrl) {
+      if (videoUrl && !usedMediaUrls.has(videoUrl)) {
         try {
           const vid = await loadVideoWithTimeout(videoUrl, 8000);
           loadedVideos.push(vid);
+          usedMediaUrls.add(videoUrl);
           console.log(`[BROWSER VIDEO MAKER] Loaded scene video ${i + 1}.`);
         } catch (err: any) {
           console.warn(`[BROWSER VIDEO MAKER] Failed to load scene video ${i + 1}:`, err.message);
@@ -194,33 +198,6 @@ export async function generateBrowserShortVideo(options: VideoMakerOptions): Pro
         }
       } else {
         loadedVideos.push(null);
-      }
-    }
-
-    // 후반 컷 이미지 누락 방어: 업종 실사 풀 순환 → 이전(또는 다른) 정상 컷 재사용
-    for (let i = 0; i < scenes.length; i++) {
-      if (loadedImages[i] || loadedVideos[i]) continue;
-
-      for (let offset = 0; offset < fallbackPool.length; offset++) {
-        const fallbackUrl = fallbackPool[(i + offset) % fallbackPool.length];
-        try {
-          const fallbackImg = await loadImageWithTimeout(fallbackUrl, 6000);
-          loadedImages[i] = fallbackImg;
-          photorealFlags[i] = true;
-          console.warn(`[BROWSER VIDEO MAKER] Scene ${i + 1} filled from industry photoreal fallback pool.`);
-          break;
-        } catch (err: any) {
-          console.warn(`[BROWSER VIDEO MAKER] Fallback image failed for scene ${i + 1}:`, err.message);
-        }
-      }
-
-      if (!loadedImages[i]) {
-        const reused = findReusableSceneImage(loadedImages, i);
-        if (reused) {
-          loadedImages[i] = reused;
-          photorealFlags[i] = true;
-          console.warn(`[BROWSER VIDEO MAKER] Scene ${i + 1} reused a previous valid scene image.`);
-        }
       }
     }
 
@@ -509,6 +486,7 @@ export async function generateBrowserShortVideo(options: VideoMakerOptions): Pro
       );
 
       const blurSrc = videoEl || image;
+      const editorialOnly = !videoEl && !image;
       if (fullBleed && (videoEl || image)) {
         ctx.save();
         const kenScale = videoEl ? 1.02 : 1.0 + progressInScene * 0.10;
@@ -524,17 +502,19 @@ export async function generateBrowserShortVideo(options: VideoMakerOptions): Pro
         drawMediaCover(ctx, blurSrc, width / 2, height / 2, width * 1.12, height * 1.12, isLastScene ? 'bottom' : 'center');
         ctx.restore();
       } else {
-        drawThemeGradient(ctx, width, height, theme);
+        drawEditorialStill(ctx, width, height, industry);
       }
 
-      const overlayGrad = ctx.createLinearGradient(0, 0, 0, height);
-      overlayGrad.addColorStop(0, 'rgba(0, 0, 0, 0.55)');
-      overlayGrad.addColorStop(0.18, 'rgba(0, 0, 0, 0.15)');
-      overlayGrad.addColorStop(0.55, 'rgba(0, 0, 0, 0.05)');
-      overlayGrad.addColorStop(0.78, 'rgba(0, 0, 0, 0.35)');
-      overlayGrad.addColorStop(1, 'rgba(0, 0, 0, 0.72)');
-      ctx.fillStyle = overlayGrad;
-      ctx.fillRect(0, 0, width, height);
+      if (!editorialOnly) {
+        const overlayGrad = ctx.createLinearGradient(0, 0, 0, height);
+        overlayGrad.addColorStop(0, 'rgba(0, 0, 0, 0.55)');
+        overlayGrad.addColorStop(0.18, 'rgba(0, 0, 0, 0.15)');
+        overlayGrad.addColorStop(0.55, 'rgba(0, 0, 0, 0.05)');
+        overlayGrad.addColorStop(0.78, 'rgba(0, 0, 0, 0.35)');
+        overlayGrad.addColorStop(1, 'rgba(0, 0, 0, 0.72)');
+        ctx.fillStyle = overlayGrad;
+        ctx.fillRect(0, 0, width, height);
+      }
 
       // ── 2층: 풀블리드가 아니면 중앙 카드 (마지막 장은 하단 CTA가 잘리지 않게 bottom 정렬) ──
       if (!fullBleed) {
@@ -987,17 +967,24 @@ function lastSceneHeadline(
   return candidates[0] || '지금 바로 확인해 보세요';
 }
 
-function findReusableSceneImage(
-  images: (HTMLImageElement | null)[],
-  currentIdx: number
-): HTMLImageElement | null {
-  for (let i = currentIdx - 1; i >= 0; i--) {
-    if (images[i]) return images[i];
-  }
-  for (let i = currentIdx + 1; i < images.length; i++) {
-    if (images[i]) return images[i];
-  }
-  return null;
+function drawEditorialStill(
+  ctx: CanvasRenderingContext2D,
+  width: number,
+  height: number,
+  industry?: string
+) {
+  const mood = genreMood(industry);
+  const grad = ctx.createLinearGradient(0, 0, 0, height);
+  grad.addColorStop(0, mood.background);
+  grad.addColorStop(1, mood.backgroundAlt);
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, width, height);
+  ctx.strokeStyle = mood.line;
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(120, 360);
+  ctx.lineTo(280, 360);
+  ctx.stroke();
 }
 
 function loadImageWithTimeout(url: string, timeoutMs: number): Promise<HTMLImageElement> {
