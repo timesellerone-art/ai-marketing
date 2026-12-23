@@ -1,8 +1,8 @@
 import { Muxer, ArrayBufferTarget } from 'mp4-muxer';
 import { formatCoverHeadline } from './coverHeadline';
-import { toTtsSpeechText } from './ttsPronunciation';
+import { toSubtitleDisplayText, toTtsSpeechText } from './ttsPronunciation';
 import { BGM_FADE_OUT_SEC, BGM_MIX_GAIN, resolveBgmSrc } from './bgmPresets';
-import { photorealFallbackPool } from './sceneImageFallbacks';
+import { isUserUploadedImageUrl, photorealFallbackPool } from './sceneImageFallbacks';
 
 /**
  * 브라우저 자체 숏폼 영상 합성 엔진 (Browser-Side Short Video Maker with TTS Sync)
@@ -410,7 +410,7 @@ export async function generateBrowserShortVideo(options: VideoMakerOptions): Pro
     // 장면별 쇼츠 자막 청크 사전 계산 (성우 호흡에 맞춰 12~15자 단위)
     const sceneSubtitleChunks: string[][] = scenes.map((s, idx) => {
       const fallback = cardSlides?.[idx]?.description || `${brandName}과 함께 성장하세요`;
-      const narration = (s.narration || '').trim() || fallback;
+      const narration = toSubtitleDisplayText((s.narration || '').trim() || fallback);
       return getShortSubtitleChunks(narration);
     });
 
@@ -515,7 +515,8 @@ export async function generateBrowserShortVideo(options: VideoMakerOptions): Pro
         const panX = videoEl ? 0 : Math.sin(progressInScene * Math.PI) * 28;
         ctx.translate(width / 2 + panX, height / 2);
         ctx.scale(kenScale, kenScale);
-        drawMediaCover(ctx, (videoEl || image) as CanvasImageSource, 0, 0, width, height, 'center');
+        const cropAlign = !videoEl && isUserUploadedImageUrl(scenes[currentSceneIdx]?.imageUrl) ? 'center' : 'lower';
+        drawMediaCover(ctx, (videoEl || image) as CanvasImageSource, 0, 0, width, height, cropAlign);
         ctx.restore();
       } else if (blurSrc) {
         ctx.save();
@@ -807,7 +808,7 @@ function drawMediaCover(
   cy: number,
   boxW: number,
   boxH: number,
-  alignY: 'center' | 'bottom' = 'center'
+  alignY: 'center' | 'bottom' | 'lower' = 'center'
 ) {
   const sw = (source as HTMLVideoElement).videoWidth || (source as HTMLImageElement).width || boxW;
   const sh = (source as HTMLVideoElement).videoHeight || (source as HTMLImageElement).height || boxH;
@@ -823,7 +824,13 @@ function drawMediaCover(
     dh = boxW / r;
   }
   const dx = cx - dw / 2;
-  const dy = alignY === 'bottom' ? cy + boxH / 2 - dh : cy - dh / 2;
+  let dy = cy - dh / 2;
+  if (alignY === 'bottom') {
+    dy = cy + boxH / 2 - dh;
+  } else if (alignY === 'lower') {
+    const overflow = Math.max(0, dh - boxH);
+    dy = cy - dh / 2 + overflow * 0.28;
+  }
   ctx.drawImage(source, dx, dy, dw, dh);
 }
 

@@ -1,3 +1,10 @@
+/** 자막 원문은 유지하고, TTS 입력만 발음이 흔들리는 지명·고유명사를 보정합니다. */
+const PLACE_PRONUNCIATION: Array<[string, string]> = [
+  ['배방역', '배방 역'],
+  ['배방읍', '배방 읍'],
+  ['아산시', '아산 시'],
+];
+
 /** 자막에는 영문 약자를 유지하고, TTS 입력만 한국어 발음으로 바꿉니다. */
 const ACRONYM_KO: Record<string, string> = {
   HUG: '허그',
@@ -53,7 +60,15 @@ function spellKoreanAcronym(token: string): string {
     .join('');
 }
 
+export function toSubtitleDisplayText(text: string): string {
+  return text || '';
+}
+
 export function toTtsSpeechText(text: string): string {
   if (!text) return text;
-  return text.replace(/\b[A-Z]{2,6}\b/g, (token) => ACRONYM_KO[token] || spellKoreanAcronym(token));
+  let next = text;
+  for (const [from, to] of PLACE_PRONUNCIATION) {
+    next = next.split(from).join(to);
+  }
+  return next.replace(/\b[A-Z]{2,6}\b/g, (token) => ACRONYM_KO[token] || spellKoreanAcronym(token));
 }

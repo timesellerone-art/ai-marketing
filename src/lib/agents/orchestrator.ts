@@ -4,6 +4,13 @@ import { runCopywriter } from './copywriter';
 import { runCriticAgent } from './criticAgent';
 import { analyzeUploadedPhotos, type PhotoVisionAnalysis } from '../media/photoVision';
 import type { CardVisualStyle, MarketingPost, Workspace } from '../marketing/types';
+import { dropDefaultExcludedSlides } from '../media/cardDisplay';
+import {
+  inspectBlogBodies,
+  isSponsorshipExplicitlyTrue,
+  blogStyleWarning,
+  finalizeBlogBody,
+} from './blogPipeline';
 
 /**
  * 자율 마케팅 통합 오케스트레이터 (Orchestrator)
@@ -14,8 +21,8 @@ import type { CardVisualStyle, MarketingPost, Workspace } from '../marketing/typ
  * 파이프라인 흐름:
  * 1. 워크스페이스 검증 (is_active 및 크레딧 차감 여부 확인)
  * 2. 에이전트 1 (Trend Finder) 실행 -> 마케팅 주제 및 영문 슬러그 발굴, DB에 'pending' 상태로 신규 포스트 인서트
- * 3. 에이전트 2 (Copywriter) & 에이전트 3 (Critic) 루프 실행
- *    - 80점 미만 시 최대 2회 재작성 루프 진행 (revision_count 누적)
+ *   3. 에이전트 2 (Copywriter) & 에이전트 3 (Critic) 루프 실행
+ *    - 코드 치환 후에도 80점 미만이면 LLM 재작성은 최대 1회만 진행합니다.
  * 4. 최종 원고 데이터를 DB에 저장하고 마케팅 포스트 상태를 'drafted'로 업데이트
  * 5. 워크스페이스의 used_credits를 1 증가시키고 tone_rotation_index를 1 증가시켜 다음 톤 로테이션 대비
  */
@@ -99,7 +106,7 @@ export async function runMarketingOrchestrator(
       });
     }
 
-    while (revisionCount <= 2) {
+    while (revisionCount <= 1) {
       // 에이전트 2: 카피라이팅 수행
       const copywritingResult = await runCopywriter({
         workspaceId,
@@ -129,13 +136,50 @@ export async function runMarketingOrchestrator(
       currentFeedback = criticResult.suggested_modifications || criticResult.feedback;
       criticPassed = criticResult.passed;
 
-      // 검수를 통과했거나 이미 2회 최대 재작성을 돌았다면 루프 탈출
-      if (criticPassed || revisionCount >= 2) {
+      // 검수를 통과했거나 이미 1회 최대 재작성을 돌았다면 루프 탈출
+      if (criticPassed || revisionCount >= 1) {
         break;
       }
 
       // 수정 횟수 증가 후 다시 루프
       revisionCount++;
+    }
+
+    const { data: profileWorkspace } = await supabaseAdmin
+      .from('workspaces')
+      .select('*')
+      .eq('id', workspaceId)
+      .single();
+    const sponsored = isSponsorshipExplicitlyTrue((profileWorkspace || {}) as Record<string, unknown>);
+    currentDraft.seo_content = finalizeBlogBody({
+      text: currentDraft.seo_content || '',
+      targetUrl: profileWorkspace?.target_url,
+      sponsored,
+      valueProposition: profileWorkspace?.value_proposition,
+      industry: profileWorkspace?.industry,
+      mode: 'guide',
+    });
+    currentDraft.naver_content = finalizeBlogBody({
+      text: currentDraft.naver_content || '',
+      targetUrl: profileWorkspace?.target_url,
+      sponsored,
+      valueProposition: profileWorkspace?.value_proposition,
+      industry: profileWorkspace?.industry,
+      mode: 'naver',
+    });
+
+    const finalBlogReport = inspectBlogBodies({
+      seoContent: currentDraft.seo_content,
+      naverContent: currentDraft.naver_content,
+      targetUrl: profileWorkspace?.target_url,
+      sponsored,
+      industry: profileWorkspace?.industry,
+      valueProposition: profileWorkspace?.value_proposition,
+    });
+    if (finalBlogReport.failed) {
+      const warning = blogStyleWarning(finalBlogReport);
+      currentFeedback = `${currentFeedback || ''}\n${warning}`.trim();
+      console.warn(warning);
     }
 
     // 4. 성공 시 마케팅 포스트 상태를 'drafted'로 최종 승급 업데이트
@@ -149,6 +193,7 @@ export async function runMarketingOrchestrator(
           return { ...slide, imageUrl: photoUrl, backgroundImageUrl: photoUrl };
         })
       : currentDraft.card_slides;
+    const savedSlides = dropDefaultExcludedSlides(finalSlides);
 
     const { error: updatePostError } = await supabaseAdmin
       .from('marketing_posts')
@@ -158,7 +203,7 @@ export async function runMarketingOrchestrator(
         seo_content: currentDraft.seo_content,
         threads_body: currentDraft.threads_body,
         threads_first_comment: currentDraft.threads_first_comment,
-        card_slides: finalSlides,
+        card_slides: savedSlides,
         short_script: currentDraft.short_script,
         naver_title: currentDraft.naver_title,
         naver_content: currentDraft.naver_content,

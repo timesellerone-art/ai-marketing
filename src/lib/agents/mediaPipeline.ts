@@ -3,8 +3,11 @@ import { generateCardNewsImages } from '../media/cardGenerator';
 import { uploadCardNewsImages } from '../media/storageUploader';
 import { requestShortVideoGeneration } from '../media/shortVideoWorker';
 import { attachAiMagazineBackgrounds } from '../media/magazineBackgrounds';
-import { isUserUploadedImageUrl, photorealFallbackAt } from '../media/sceneImageFallbacks';
-import type { CardVisualStyle, MarketingPost } from '../marketing/types';
+import { alignCoverCopyToBackground } from '../media/coverCopyAlign';
+import { inspectBackgroundVisual } from '../media/photoVision';
+import { isUserUploadedImageUrl, photorealFallbackAt, photorealFallbackPool } from '../media/sceneImageFallbacks';
+import { dropDefaultExcludedSlides } from '../media/cardDisplay';
+import type { CardSlide, CardVisualStyle, MarketingPost, ShortScript } from '../marketing/types';
 
 /**
  * 미디어 생성 파이프라인 에이전트 4 (Media Pipeline)
@@ -53,7 +56,7 @@ export async function runMediaPipeline(): Promise<{
       // 워크스페이스 정보 로드
       const { data: workspace, error: workspaceError } = await supabaseAdmin
         .from('workspaces')
-        .select('name, industry, value_proposition, plan_tier, card_theme')
+        .select('name, industry, value_proposition, plan_tier, card_theme, target_url')
         .eq('id', post.workspace_id)
         .single();
 
@@ -62,10 +65,13 @@ export async function runMediaPipeline(): Promise<{
       }
 
       // 카드뉴스 슬라이드 데이터 확인
-      const slides = post.card_slides;
-      if (!slides || slides.length === 0) {
+      const rawSlides = post.card_slides;
+      if (!rawSlides || rawSlides.length === 0) {
         throw new Error('No card slides content found in post record.');
       }
+
+      const prepared = await prepareSlidesForVisualStyle(post, workspace, 'simple');
+      const slides = prepared;
 
       // 2.1 카드뉴스 이미지 합성 수행
       console.log(`[MEDIA PIPELINE] Generating card news images for post ${post.id} with theme: ${workspace.card_theme || 'modern_dark'}...`);
@@ -74,7 +80,8 @@ export async function runMediaPipeline(): Promise<{
         workspace.name,
         post.topic,
         workspace.card_theme || 'modern_dark',
-        workspace.industry
+        workspace.industry,
+        workspace.value_proposition
       );
 
       // 2.2 생성된 이미지를 Supabase Storage에 업로드
@@ -104,6 +111,7 @@ export async function runMediaPipeline(): Promise<{
         .from('marketing_posts')
         .update({
           status: 'scheduled',
+          card_slides: slides,
           card_image_urls: cardImageUrls,
           scheduled_at: scheduledAtIso,
           error_message: null, // 이전 에러 초기화
@@ -166,7 +174,8 @@ export async function runMediaPipeline(): Promise<{
  */
 export async function runMediaPipelineForPost(
   postId: string,
-  visualStyle: CardVisualStyle = 'simple'
+  visualStyle: CardVisualStyle = 'simple',
+  options?: { allowPaidAi?: boolean }
 ): Promise<{
   success: boolean;
   cardImageUrls: string[];
@@ -188,7 +197,7 @@ export async function runMediaPipelineForPost(
     // 워크스페이스 정보 로드
     const { data: workspace, error: workspaceError } = await supabaseAdmin
       .from('workspaces')
-      .select('name, industry, value_proposition, plan_tier, card_theme')
+      .select('name, industry, value_proposition, plan_tier, card_theme, target_url')
       .eq('id', post.workspace_id)
       .single();
 
@@ -202,7 +211,20 @@ export async function runMediaPipelineForPost(
       throw new Error('No card slides content found in post record.');
     }
 
-    const slides = await prepareSlidesForVisualStyle(post, workspace, visualStyle);
+    const paidAi = options?.allowPaidAi === true && visualStyle === 'ai_magazine';
+    const preparedSlides = await prepareSlidesForVisualStyle(
+      post,
+      workspace,
+      paidAi ? 'ai_magazine' : visualStyle === 'user_photo' ? 'user_photo' : 'simple',
+      paidAi
+    );
+    const aligned = await alignPreparedMedia(preparedSlides, post.short_script, {
+      topic: post.topic,
+      industry: workspace.industry || '',
+      brandName: workspace.name,
+    });
+    const slides = dropDefaultExcludedSlides(aligned.slides);
+    const shortScript = aligned.shortScript || post.short_script;
 
     // 카드뉴스 이미지 합성 수행
     console.log(`[SINGLE MEDIA PIPELINE] Generating card news images for post ${post.id} with theme: ${workspace.card_theme || 'modern_dark'}...`);
@@ -211,7 +233,8 @@ export async function runMediaPipelineForPost(
       workspace.name,
       post.topic,
       workspace.card_theme || 'modern_dark',
-      workspace.industry
+      workspace.industry,
+      workspace.value_proposition
     );
 
     // 생성된 이미지를 Supabase Storage에 업로드
@@ -219,13 +242,13 @@ export async function runMediaPipelineForPost(
     const cardImageUrls = await uploadCardNewsImages(post.workspace_id, post.id, imageBuffers);
 
     // Pro 요금제이고 숏폼 나레이션 대본이 있는 경우, 숏폼 비디오 합성 웹훅 트리거
-    if (workspace.plan_tier === 'pro' && post.short_script) {
+    if (workspace.plan_tier === 'pro' && shortScript) {
       console.log(`[SINGLE MEDIA PIPELINE] Workspace is on Pro plan. Dispatching video worker for post ${post.id}...`);
       await requestShortVideoGeneration({
         workspaceId: post.workspace_id,
         postId: post.id,
         cardImageUrls,
-        shortScript: post.short_script,
+        shortScript,
       });
     }
 
@@ -240,6 +263,7 @@ export async function runMediaPipelineForPost(
       .update({
         status: 'scheduled',
         card_slides: slides,
+        short_script: shortScript,
         card_image_urls: cardImageUrls,
         scheduled_at: scheduledAtIso,
         error_message: null, // 이전 에러 초기화
@@ -277,29 +301,33 @@ export async function runMediaPipelineForPost(
 async function prepareSlidesForVisualStyle(
   post: MarketingPost,
   workspace: { name: string; industry?: string; value_proposition?: string },
-  visualStyle: CardVisualStyle
+  visualStyle: CardVisualStyle,
+  allowPaidAi = false
 ) {
-  const slides = [...(post.card_slides || [])];
+  const slides = dropDefaultExcludedSlides([...(post.card_slides || [])]);
 
   const hasUserPhotos = slides.some(
     (slide) => isUserUploadedImageUrl(slide.imageUrl) || isUserUploadedImageUrl(slide.backgroundImageUrl)
   );
 
   if (visualStyle === 'user_photo' || hasUserPhotos) {
-    return slides.map((slide, idx) => {
+    const nextSlides: CardSlide[] = [];
+    for (let idx = 0; idx < slides.length; idx++) {
+      const slide = slides[idx];
       const userUrl = [slide.imageUrl, slide.backgroundImageUrl].find((url) => isUserUploadedImageUrl(url));
       const resolved = userUrl || photorealFallbackAt(workspace.industry, idx);
-      return {
+      nextSlides.push({
         ...slide,
         imageUrl: resolved,
         backgroundImageUrl: resolved,
-      };
-    });
+      });
+    }
+    return nextSlides;
   }
 
-  if (visualStyle === 'ai_magazine') {
+  if (allowPaidAi && visualStyle === 'ai_magazine') {
     try {
-      return await attachAiMagazineBackgrounds({
+      const generated = await attachAiMagazineBackgrounds({
         workspaceId: post.workspace_id,
         postId: post.id,
         slides,
@@ -308,11 +336,71 @@ async function prepareSlidesForVisualStyle(
         valueProposition: workspace.value_proposition || '',
         topic: post.topic,
       });
+      return generated.map((slide, idx) => {
+        const visual = (slide.backgroundImageUrl || slide.imageUrl || '').trim() || photorealFallbackAt(workspace.industry, idx);
+        return { ...slide, imageUrl: visual, backgroundImageUrl: visual };
+      });
     } catch (err: any) {
-      console.warn('[MEDIA PIPELINE] AI magazine backgrounds failed, falling back to simple:', err?.message || err);
-      return slides;
+      console.warn('[MEDIA PIPELINE] Paid AI backgrounds failed, using static fallbacks:', err?.message || err);
     }
   }
 
-  return slides;
+  return slides.map((slide, idx) => {
+    const visual = photorealFallbackAt(workspace.industry, idx);
+    return {
+      ...slide,
+      imageUrl: visual,
+      backgroundImageUrl: visual,
+    };
+  });
+}
+
+async function alignPreparedMedia(
+  slides: CardSlide[],
+  shortScript: ShortScript | null | undefined,
+  ctx: { topic: string; industry: string; brandName: string }
+): Promise<{ slides: CardSlide[]; shortScript?: ShortScript | null }> {
+  const screened = await screenGeneratedBackgrounds(slides, ctx.industry);
+  return alignCoverCopyToBackground({
+    slides: screened,
+    shortScript,
+    topic: ctx.topic,
+    industry: ctx.industry,
+    brandName: ctx.brandName,
+  });
+}
+
+async function screenGeneratedBackgrounds(slides: CardSlide[], industry?: string | null): Promise<CardSlide[]> {
+  const nextSlides: CardSlide[] = [];
+  for (let idx = 0; idx < slides.length; idx++) {
+    const slide = slides[idx];
+    const bg = (slide.backgroundImageUrl || '').trim();
+    if (!bg || isUserUploadedImageUrl(bg) || isUserUploadedImageUrl(slide.imageUrl)) {
+      nextSlides.push(slide);
+      continue;
+    }
+    const inspection = await inspectBackgroundVisual({ url: bg });
+    const stockFallback = /images\.unsplash\.com/i.test(bg);
+    const collision = inspection.prominentSignage || (!stockFallback && inspection.readableText);
+    if (collision) {
+      const fallback = await pickSignageSafeFallback(industry, idx);
+      console.warn(`[MEDIA PIPELINE] Slide ${idx + 1} background had signage/text, replaced with close-up fallback.`);
+      nextSlides.push({ ...slide, backgroundImageUrl: fallback, imageUrl: slide.imageUrl && isUserUploadedImageUrl(slide.imageUrl) ? slide.imageUrl : fallback });
+      continue;
+    }
+    nextSlides.push(slide);
+  }
+  return nextSlides;
+}
+
+async function pickSignageSafeFallback(industry: string | null | undefined, sceneIndex: number): Promise<string> {
+  const pool = photorealFallbackPool(industry);
+  for (let offset = 0; offset < pool.length; offset++) {
+    const candidate = pool[(sceneIndex + offset) % pool.length];
+    const inspection = await inspectBackgroundVisual({ url: candidate });
+    if (!inspection.prominentSignage) {
+      return candidate;
+    }
+  }
+  return photorealFallbackAt(industry, sceneIndex);
 }

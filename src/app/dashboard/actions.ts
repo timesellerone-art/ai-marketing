@@ -6,6 +6,8 @@ import { runMarketingOrchestrator } from '../../lib/agents/orchestrator';
 import { runMediaPipeline, runMediaPipelineForPost } from '../../lib/agents/mediaPipeline';
 import { runPublishOrchestrator } from '../../lib/publishers/publishOrchestrator';
 import { uploadUserImages } from '../../lib/media/storageUploader';
+import { generatePhotorealDataUrls } from '../../lib/media/magazineBackgrounds';
+import { isUserUploadedImageUrl } from '../../lib/media/sceneImageFallbacks';
 import type { Workspace, MarketingPost } from '../../lib/marketing/types';
 import fs from 'fs';
 import path from 'path';
@@ -268,7 +270,8 @@ export async function triggerManualGeneration(
 
     // Step 2: 단일 포스트용 미디어 합성 파이프라인 즉시 연쇄 구동
     try {
-      await runMediaPipelineForPost(orchResult.postId, visualStyle);
+      const pipelineStyle = uploadedImageUrls && uploadedImageUrls.length > 0 ? 'user_photo' : 'simple';
+      await runMediaPipelineForPost(orchResult.postId, pipelineStyle);
     } catch (mediaError: any) {
       const concreteMediaError = mediaError.message || String(mediaError);
       console.error(`[ACTION ERROR] Card news generation failed for post ${orchResult.postId}: ${concreteMediaError}`);
@@ -354,6 +357,102 @@ export async function updatePostImagesAndRerender(
   } catch (err: any) {
     console.error(`[ACTION EXCEPTION] updatePostImagesAndRerender failed:`, err);
     return { success: false, error: err.message || String(err) };
+  }
+}
+
+/**
+ * 수동 재생성 전용: 크레딧 1회를 차감한 뒤에만 AI 실사 배경을 생성합니다.
+ */
+export async function regenerateCardNewsWithAi(workspaceId: string, postId: string) {
+  try {
+    const { data: workspace, error: workspaceError } = await supabaseAdmin
+      .from('workspaces')
+      .select('id, monthly_credits, used_credits, owner_id, plan_tier')
+      .eq('id', workspaceId)
+      .single();
+
+    if (workspaceError || !workspace) {
+      throw new Error(`워크스페이스 조회 실패: ${workspaceError?.message || '존재하지 않음'}`);
+    }
+
+    const isMasterUser = workspace.owner_id === '00000000-0000-0000-0000-000000000003' || workspace.plan_tier === 'pro';
+    if (workspace.used_credits >= workspace.monthly_credits && !isMasterUser) {
+      throw new Error('월 제공 크레딧을 모두 소진하여 AI 카드 재생성을 할 수 없습니다.');
+    }
+
+    await runMediaPipelineForPost(postId, 'ai_magazine', { allowPaidAi: true });
+
+    const { error: creditError } = await supabaseAdmin
+      .from('workspaces')
+      .update({ used_credits: (workspace.used_credits || 0) + 1 })
+      .eq('id', workspaceId);
+
+    if (creditError) {
+      throw new Error(`크레딧 차감 실패: ${creditError.message}`);
+    }
+
+    revalidatePath('/dashboard');
+    return { success: true };
+  } catch (err: any) {
+    console.error('[ACTION EXCEPTION] regenerateCardNewsWithAi failed:', err);
+    return { success: false, error: err.message || String(err) };
+  }
+}
+
+/**
+ * 숏폼 AI 실사 매거진 모션 전용: 업로드 컷이 없는 장면만 생성하고 크레딧 1회를 차감합니다.
+ */
+export async function generatePaidShortformMagazineScenes(
+  workspaceId: string,
+  postId: string,
+  scenes: Array<{ title: string; description?: string; imageUrl?: string }>
+) {
+  try {
+    const { data: workspace, error: workspaceError } = await supabaseAdmin
+      .from('workspaces')
+      .select('id, name, industry, value_proposition, monthly_credits, used_credits, owner_id, plan_tier')
+      .eq('id', workspaceId)
+      .single();
+
+    if (workspaceError || !workspace) {
+      throw new Error(`워크스페이스 조회 실패: ${workspaceError?.message || '존재하지 않음'}`);
+    }
+
+    const isMasterUser = workspace.owner_id === '00000000-0000-0000-0000-000000000003' || workspace.plan_tier === 'pro';
+    if (workspace.used_credits >= workspace.monthly_credits && !isMasterUser) {
+      throw new Error('월 제공 크레딧을 모두 소진하여 AI 매거진 모션을 생성할 수 없습니다.');
+    }
+
+    const pending = scenes.map((scene, idx) => ({ scene, idx })).filter(({ scene }) => !isUserUploadedImageUrl(scene.imageUrl));
+    const images = scenes.map((scene) => (isUserUploadedImageUrl(scene.imageUrl) ? String(scene.imageUrl) : ''));
+
+    if (pending.length > 0) {
+      const generated = await generatePhotorealDataUrls({
+        slides: pending.map(({ scene }) => ({ title: scene.title, description: scene.description })),
+        brandName: workspace.name,
+        industry: workspace.industry || '',
+        valueProposition: workspace.value_proposition || '',
+        topic: scenes[0]?.title || '',
+      });
+      pending.forEach(({ idx }, generatedIdx) => {
+        images[idx] = generated[generatedIdx] || '';
+      });
+
+      const { error: creditError } = await supabaseAdmin
+        .from('workspaces')
+        .update({ used_credits: (workspace.used_credits || 0) + 1 })
+        .eq('id', workspaceId);
+
+      if (creditError) {
+        throw new Error(`크레딧 차감 실패: ${creditError.message}`);
+      }
+    }
+
+    revalidatePath('/dashboard');
+    return { success: true, images };
+  } catch (err: any) {
+    console.error('[ACTION EXCEPTION] generatePaidShortformMagazineScenes failed:', err);
+    return { success: false, error: err.message || String(err), images: [] as string[] };
   }
 }
 

@@ -4,6 +4,8 @@ import type { Metadata } from 'next';
 import { supabaseAdmin } from '../../../../lib/supabase/admin';
 import type { Workspace, MarketingPost, CardSlide } from '../../../../lib/marketing/types';
 import { resolveIndustryCta } from '../../../../lib/marketing/industryCta';
+import { finalizeBlogBody, isSponsorshipExplicitlyTrue } from '../../../../lib/agents/blogPipeline';
+import { visibleCardImageUrls } from '../../../../lib/media/cardDisplay';
 
 interface PageProps {
   params: Promise<{
@@ -190,13 +192,14 @@ function MarkdownBody({
           </h4>
         )
       });
-    } else if (trimmed.startsWith('- ') || trimmed.startsWith('* ')) {
+    } else if (trimmed.startsWith('- ') || trimmed.startsWith('* ') || /^\d+[\.\)]\s+/.test(trimmed)) {
+      const itemText = trimmed.replace(/^([-*]|\d+[\.\)])\s+/, '');
       listItems.push(
         <li key={`li-${idx}`} className="text-slate-700 text-lg leading-relaxed pl-1">
-          {parseInlineMarkdown(trimmed.substring(2))}
+          {parseInlineMarkdown(itemText)}
         </li>
       );
-      listText += ' ' + trimmed.substring(2);
+      listText += ' ' + itemText;
     } else if (trimmed.startsWith('> ')) {
       flushList(`list-before-quote-${idx}`);
       blocks.push({
@@ -226,11 +229,8 @@ function MarkdownBody({
 
   flushList('list-end');
 
-  // 중간 카드들(index 1부터 length-2까지)에 대해 삽입 위치 계산
+  // 본문 중간·하단 카드 삽입은 하지 않고, 하단 CTA 배너만 남깁니다.
   const middleCardIndexes: number[] = [];
-  for (let i = 1; i < cardImages.length - 1; i++) {
-    middleCardIndexes.push(i);
-  }
 
   // 카드뉴스를 배치할 수 있는 유효한 문단들의 블록 인덱스 목록 수집
   const validBlockIndexes = blocks
@@ -291,10 +291,6 @@ function MarkdownBody({
     blockToCardsMap.get(blockIdx)!.push(cardIdx);
   });
 
-  // 중간 지점에 CTA가 들어갈 임시 인덱스 계산
-  const totalBlocks = blocks.length;
-  const middleBlockIndex = Math.floor(totalBlocks / 2);
-
   const finalContent: React.ReactNode[] = [];
 
   blocks.forEach((block, index) => {
@@ -315,33 +311,7 @@ function MarkdownBody({
       });
     }
 
-    // 중간 지점에 오면 고전환 CTA 배너 삽입
-    if (index === middleBlockIndex && totalBlocks > 2) {
-      finalContent.push(
-        <CtaBanner
-          key="middle-cta"
-          brandName={brandName}
-          valueProposition={valueProposition}
-          targetUrl={targetUrl}
-          postId={postId}
-          industry={industry}
-        />
-      );
-    }
   });
-
-  // 본문 마무리 문단 직후에 마지막 CTA 카드 배치
-  if (cardImages.length > 0) {
-    const lastCardIdx = cardImages.length - 1;
-    finalContent.push(
-      <InlineCard
-        key="last-card"
-        url={cardImages[lastCardIdx]}
-        slideNum={lastCardIdx + 1}
-        title={cardSlides?.[lastCardIdx]?.title}
-      />
-    );
-  }
 
   // 바로 이어서 하단 CTA 전환 배너 연결
   finalContent.push(
@@ -384,7 +354,6 @@ function CtaBanner({
           {brandName} {cta.badge}
         </span>
         <h4 className="text-2xl font-bold mb-2 tracking-tight text-slate-900">{cta.title}</h4>
-        <p className="text-slate-600 text-sm leading-relaxed">{valueProposition}</p>
       </div>
       <a
         href={trackingUrl}
@@ -441,6 +410,7 @@ export default async function GuidePostPage({ params }: PageProps) {
 
   const castWorkspace = workspace as Workspace;
   const castPost = post as MarketingPost;
+  const visibleCards = visibleCardImageUrls(castPost.card_image_urls, castPost.card_slides);
 
   // JSON-LD 구조화 데이터 구성
   const jsonLd = {
@@ -448,7 +418,7 @@ export default async function GuidePostPage({ params }: PageProps) {
     '@type': 'Article',
     'headline': castPost.seo_title || castPost.topic,
     'description': castPost.seo_content?.substring(0, 150).replace(/\n/g, ' ') || '',
-    'image': castPost.card_image_urls || [],
+    'image': visibleCards,
     'datePublished': castPost.created_at,
     'dateModified': castPost.created_at,
     'author': {
@@ -506,11 +476,11 @@ export default async function GuidePostPage({ params }: PageProps) {
           </div>
         </div>
 
-        {castPost.card_image_urls && castPost.card_image_urls.length > 0 && (
+        {visibleCards.length > 0 && (
           <div className="px-8 pt-8 flex justify-center border-b border-slate-100 pb-8">
             <div className="max-w-md w-full rounded-2xl shadow-sm border border-slate-200 overflow-hidden bg-white">
               <img
-                src={castPost.card_image_urls[0]}
+                src={visibleCards[0]}
                 alt="대표 가이드 카드"
                 className="w-full h-auto object-contain block"
               />
@@ -521,14 +491,21 @@ export default async function GuidePostPage({ params }: PageProps) {
         <div className="p-8 sm:p-12 overflow-x-hidden break-words">
           {castPost.seo_content ? (
             <MarkdownBody
-              content={castPost.seo_content}
+              content={finalizeBlogBody({
+                text: castPost.seo_content,
+                targetUrl: castWorkspace.target_url,
+                sponsored: isSponsorshipExplicitlyTrue(castWorkspace as unknown as Record<string, unknown>),
+                valueProposition: castWorkspace.value_proposition,
+                industry: castWorkspace.industry,
+                mode: 'guide',
+              })}
               brandName={castWorkspace.name}
               valueProposition={castWorkspace.value_proposition}
               targetUrl={castWorkspace.target_url}
               postId={castPost.id}
               industry={castWorkspace.industry}
-              cardImages={castPost.card_image_urls || []}
-              cardSlides={castPost.card_slides || []}
+              cardImages={visibleCards}
+              cardSlides={(castPost.card_slides || []).slice(0, visibleCards.length)}
             />
           ) : (
             <p className="text-slate-500 italic">가이드 원고를 불러올 수 없습니다.</p>

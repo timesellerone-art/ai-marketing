@@ -1,11 +1,13 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { toggleWorkspaceActive, triggerManualGeneration, retryFailedPost, updateWorkspaceTheme, updateWorkspaceProfile, updatePostImagesAndRerender } from './actions';
+import { toggleWorkspaceActive, triggerManualGeneration, retryFailedPost, updateWorkspaceTheme, updateWorkspaceProfile, updatePostImagesAndRerender, regenerateCardNewsWithAi, generatePaidShortformMagazineScenes } from './actions';
 import type { Workspace, MarketingPost } from '../../lib/marketing/types';
 import AIChatWidget from './AIChatWidget';
 import { generateBrowserShortVideo } from '../../lib/media/browserVideoMaker';
 import { fillMissingSceneImageUrls, isUserUploadedImageUrl } from '../../lib/media/sceneImageFallbacks';
+import { finalizeBlogBody, isSponsorshipExplicitlyTrue } from '../../lib/agents/blogPipeline';
+import { visibleCardImageUrls } from '../../lib/media/cardDisplay';
 import {
   DEFAULT_VOICE_PERSONA,
   VOICE_PERSONAS,
@@ -190,6 +192,17 @@ export default function DashboardClient({ workspace, initialPosts }: DashboardCl
   const [selectedPost, setSelectedPost] = useState<MarketingPost | null>(null);
   const [modalTab, setModalTab] = useState<'blog' | 'cafe' | 'images' | 'short_form'>('blog');
   const [copiedField, setCopiedField] = useState<string | null>(null);
+  const sponsored = isSponsorshipExplicitlyTrue(currentWorkspace as unknown as Record<string, unknown>);
+  const displayNaverContent = selectedPost
+    ? finalizeBlogBody({
+        text: selectedPost.naver_content || '',
+        targetUrl: currentWorkspace.target_url,
+        sponsored,
+        valueProposition: currentWorkspace.value_proposition,
+        industry: currentWorkspace.industry,
+        mode: 'naver',
+      })
+    : '';
 
   // 숏폼 비디오 합성 상태 (post.id별 맵 구조 저장형)
   const [videoUrls, setVideoUrls] = useState<Record<string, string>>({});
@@ -340,7 +353,7 @@ export default function DashboardClient({ workspace, initialPosts }: DashboardCl
 
       // 1단계: OpenAI High-Quality TTS API 호출 (캐싱 적용: 사용자가 '재생성'을 요청하지 않았고 기존 캐시가 있다면 즉시 재사용)
       let ttsAudios = undefined;
-      const ttsCacheKey = `${postId}::${ttsVoicePersona}`;
+      const ttsCacheKey = `${postId}::${ttsVoicePersona}::pron-v2`;
       const cachedAudios = ttsAudiosCache[ttsCacheKey];
 
       if (cachedAudios && !forceRegenerate) {
@@ -396,13 +409,11 @@ export default function DashboardClient({ workspace, initialPosts }: DashboardCl
         const candidate = slide?.imageUrl || slide?.backgroundImageUrl;
         return isUserUploadedImageUrl(candidate) ? candidate : undefined;
       });
-      const hasUserPhotos = uploadedSceneUrls.some(Boolean);
-
       let sceneVideoUrls: (string | undefined)[] = scenes.map(() => undefined);
-      let motionMode = hasUserPhotos ? 'user_photo' : shortMotionStyle;
+      let magazineImageUrls: string[] = [];
 
-      if (!hasUserPhotos && motionMode === 'stock') {
-        setVideoProgresses(prev => ({ ...prev, [postId]: '한국화 실사 스톡 영상 검색 중...' }));
+      if (shortMotionStyle === 'stock') {
+        setVideoProgresses(prev => ({ ...prev, [postId]: '실사 스톡 영상 검색 중...' }));
         try {
           const stockRes = await fetch('/api/media/stock-video', {
             method: 'POST',
@@ -410,58 +421,51 @@ export default function DashboardClient({ workspace, initialPosts }: DashboardCl
             body: JSON.stringify({
               industry: currentWorkspace.industry,
               topic: selectedPost.topic,
-              brandName: currentWorkspace.name,
             }),
           });
           const stockData = stockRes.ok ? await stockRes.json() : { urls: [] };
-          const primaryUrls: string[] = Array.isArray(stockData?.primaryUrls) ? stockData.primaryUrls : [];
-          const urls: string[] = (primaryUrls.length > 0 ? primaryUrls : Array.isArray(stockData?.urls) ? stockData.urls : []) as string[];
-          if (urls.length === 0) {
-            motionMode = 'magazine';
-          } else {
-            sceneVideoUrls = scenes.map((_, idx) =>
-              idx === scenes.length - 1 ? urls[0] : urls[idx % urls.length]
-            );
-          }
-        } catch {
-          motionMode = 'magazine';
-        }
-      }
-
-      // 매거진 모션: 1번~마지막 씬까지 한국인·한국 배경 실사를 생성 (서양인 스톡 혼입 없음)
-      let sceneImageUrls: (string | undefined)[] = hasUserPhotos
-        ? uploadedSceneUrls
-        : scenes.map((_, idx) =>
-            selectedPost.card_slides?.[idx]?.backgroundImageUrl || selectedPost.card_slides?.[idx]?.imageUrl || undefined
-          );
-      const needsPhotoreal = !hasUserPhotos && motionMode === 'magazine' && sceneImageUrls.some((u) => !u);
-      if (needsPhotoreal) {
-        setVideoProgresses(prev => ({ ...prev, [postId]: '한국인·한국 배경 AI 실사 생성 중...' }));
-        try {
-          const imgRes = await fetch('/api/media/scene-images', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              brandName: currentWorkspace.name,
-              industry: currentWorkspace.industry,
-              valueProposition: currentWorkspace.value_proposition,
-              topic: selectedPost.topic,
-              slides: scenes.map((s) => ({
-                title: s.subtitle || s.visual || selectedPost.card_slides?.[0]?.title || selectedPost.topic,
-                description: s.narration || '',
-              })),
-            }),
+          const urls: string[] = Array.isArray(stockData?.urls) ? stockData.urls : [];
+          sceneVideoUrls = scenes.map((_, idx) => {
+            if (uploadedSceneUrls[idx]) return undefined;
+            if (urls.length === 0) return undefined;
+            return idx === scenes.length - 1 ? urls[0] : urls[idx % urls.length];
           });
-          const imgData = imgRes.ok ? await imgRes.json() : { images: [] };
-          const images: string[] = (Array.isArray(imgData?.images) ? imgData.images : []).filter(Boolean);
-          sceneImageUrls = scenes.map((_, idx) =>
-            images[idx] || sceneImageUrls[idx] || (images.length > 0 ? images[idx % images.length] : undefined)
-          );
-        } catch (bgErr) {
-          console.warn('[SHORT VIDEO] Photoreal backgrounds failed, using card images:', bgErr);
+        } catch {
+          sceneVideoUrls = scenes.map(() => undefined);
         }
       }
 
+      if (shortMotionStyle === 'magazine') {
+        const needsAiScenes = scenes.some((_, idx) => !uploadedSceneUrls[idx]);
+        if (needsAiScenes) {
+          if (!isMasterUser && currentWorkspace.used_credits >= currentWorkspace.monthly_credits) {
+            throw new Error('월 제공 크레딧을 모두 소진하여 AI 매거진 모션을 생성할 수 없습니다.');
+          }
+          setVideoProgresses(prev => ({ ...prev, [postId]: 'AI 실사 매거진 장면 생성 중... (크레딧 사용)' }));
+          const magazineResult = await generatePaidShortformMagazineScenes(
+            currentWorkspace.id,
+            postId,
+            scenes.map((scene, idx) => ({
+              title: scene.subtitle || scene.visual || selectedPost.topic,
+              description: scene.narration || '',
+              imageUrl: uploadedSceneUrls[idx],
+            }))
+          );
+          if (!magazineResult.success) {
+            throw new Error(magazineResult.error || 'AI 매거진 장면 생성에 실패했습니다.');
+          }
+          magazineImageUrls = magazineResult.images || [];
+        }
+      }
+
+      // 업로드 사진이 있으면 두 모션 모두 해당 컷을 1순위로 씁니다.
+      let sceneImageUrls: (string | undefined)[] = scenes.map((_, idx) =>
+        uploadedSceneUrls[idx]
+          || magazineImageUrls[idx]
+          || selectedPost.card_slides?.[idx]?.backgroundImageUrl
+          || selectedPost.card_slides?.[idx]?.imageUrl
+          || undefined
+      );
       sceneImageUrls = fillMissingSceneImageUrls(sceneImageUrls, currentWorkspace.industry);
 
       // 3단계: 비디오 및 오디오 렌더링 합성 실행
@@ -595,7 +599,11 @@ export default function DashboardClient({ workspace, initialPosts }: DashboardCl
     }
 
     try {
-      const result = await triggerManualGeneration(currentWorkspace.id, userImages, cardVisualStyle);
+      const result = await triggerManualGeneration(
+        currentWorkspace.id,
+        userImages,
+        userImages.length > 0 ? 'user_photo' : cardVisualStyle
+      );
       if (result.success) {
         setSuccessMsg(`새로운 콘텐츠 기획 및 미디어 합성까지 즉시 완수했습니다! (Post ID: ${result.postId})`);
         window.location.reload();
@@ -1152,12 +1160,18 @@ export default function DashboardClient({ workspace, initialPosts }: DashboardCl
                     />
                   </div>
 
+                  {selectedPost.critic_feedback?.includes('[문체 경고]') && (
+                    <p className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 leading-relaxed">
+                      재작성 후에도 금지 문체가 남아 있습니다. 본문을 한 번 더 확인해 주세요.
+                    </p>
+                  )}
+
                   {/* 본문 */}
                   <div className="space-y-1">
                     <div className="flex justify-between items-center">
                       <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">포스팅 본문 (친근한 블로그 구어체 스타일)</span>
                       <button
-                        onClick={() => handleCopyToClipboard(selectedPost.naver_content || '', 'blog-body')}
+                        onClick={() => handleCopyToClipboard(displayNaverContent, 'blog-body')}
                         className="text-[10px] bg-indigo-600 hover:bg-indigo-700 text-white px-2.5 py-1 rounded font-bold cursor-pointer transition shadow-sm"
                       >
                         {copiedField === 'blog-body' ? '복사 완료!' : '복사하기'}
@@ -1166,7 +1180,7 @@ export default function DashboardClient({ workspace, initialPosts }: DashboardCl
                     <textarea
                       readOnly
                       rows={8}
-                      value={selectedPost.naver_content || ''}
+                      value={displayNaverContent}
                       className="w-full bg-slate-50 border border-slate-200 focus:border-indigo-600 rounded-lg px-3.5 py-2 text-xs text-slate-900 font-mono resize-none leading-relaxed"
                     />
                   </div>
@@ -1195,12 +1209,18 @@ export default function DashboardClient({ workspace, initialPosts }: DashboardCl
                     />
                   </div>
 
+                  {selectedPost.critic_feedback?.includes('[문체 경고]') && (
+                    <p className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 leading-relaxed">
+                      재작성 후에도 금지 문체가 남아 있습니다. 본문을 한 번 더 확인해 주세요.
+                    </p>
+                  )}
+
                   {/* 본문 */}
                   <div className="space-y-1">
                     <div className="flex justify-between items-center">
                       <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">카페 포스팅 본문 (커뮤니티 바이럴 정보공유형 스타일)</span>
                       <button
-                        onClick={() => handleCopyToClipboard(selectedPost.naver_content || '', 'cafe-body')}
+                        onClick={() => handleCopyToClipboard(displayNaverContent, 'cafe-body')}
                         className="text-[10px] bg-indigo-600 hover:bg-indigo-700 text-white px-2.5 py-1 rounded font-bold cursor-pointer transition shadow-sm"
                       >
                         {copiedField === 'cafe-body' ? '복사 완료!' : '복사하기'}
@@ -1209,7 +1229,7 @@ export default function DashboardClient({ workspace, initialPosts }: DashboardCl
                     <textarea
                       readOnly
                       rows={8}
-                      value={selectedPost.naver_content || ''}
+                      value={displayNaverContent}
                       className="w-full bg-slate-50 border border-slate-200 focus:border-indigo-600 rounded-lg px-3.5 py-2 text-xs text-slate-900 font-mono resize-none leading-relaxed"
                     />
                   </div>
@@ -1226,6 +1246,33 @@ export default function DashboardClient({ workspace, initialPosts }: DashboardCl
                         <span className="text-xs font-bold text-slate-800">📸 실사 이미지 추가 및 전체 교체</span>
                         <p className="text-[10px] text-slate-500 mt-0.5">사용자 보유 실제 시공/현장/제품 사진들을 최대 5장 첨부하여 카드뉴스를 새로 합성합니다.</p>
                       </div>
+                      <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        disabled={isReRendering}
+                        onClick={async () => {
+                          if (!selectedPost) return;
+                          if (!isMasterUser && currentWorkspace.used_credits >= currentWorkspace.monthly_credits) {
+                            alert('월 제공 크레딧을 모두 소진하여 AI 카드 재생성을 할 수 없습니다.');
+                            return;
+                          }
+                          setIsReRendering(true);
+                          const result = await regenerateCardNewsWithAi(currentWorkspace.id, selectedPost.id);
+                          setIsReRendering(false);
+                          if (!result.success) {
+                            alert(result.error || 'AI 카드 재생성에 실패했습니다.');
+                            return;
+                          }
+                          window.location.reload();
+                        }}
+                        className={`text-center text-[11px] font-bold px-3 py-1.5 rounded-lg border transition shadow-sm ${
+                          isReRendering
+                            ? 'bg-slate-100 border-slate-200 text-slate-400 cursor-not-allowed'
+                            : 'bg-white hover:bg-slate-50 border-indigo-200 text-indigo-700'
+                        }`}
+                      >
+                        {isReRendering ? '🔄 재생성 중...' : 'AI 배경 수동 재생성 (크레딧 1회)'}
+                      </button>
                       <label className={`text-center text-[11px] font-bold px-3 py-1.5 rounded-lg border transition cursor-pointer shadow-sm ${
                         isReRendering 
                           ? 'bg-slate-100 border-slate-200 text-slate-400 cursor-not-allowed'
@@ -1260,6 +1307,7 @@ export default function DashboardClient({ workspace, initialPosts }: DashboardCl
                           />
                         )}
                       </label>
+                      </div>
                     </div>
                   </div>
 
@@ -1267,9 +1315,9 @@ export default function DashboardClient({ workspace, initialPosts }: DashboardCl
                     합성된 카드뉴스 이미지 목록 (우클릭 다운로드 혹은 새 탭 링크)
                   </span>
                   
-                  {selectedPost.card_image_urls && selectedPost.card_image_urls.length > 0 ? (
+                  {visibleCardImageUrls(selectedPost.card_image_urls, selectedPost.card_slides).length > 0 ? (
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                      {selectedPost.card_image_urls.map((url, idx) => (
+                      {visibleCardImageUrls(selectedPost.card_image_urls, selectedPost.card_slides).map((url, idx) => (
                         <div key={idx} className="bg-slate-50 border border-slate-200 rounded-lg overflow-hidden p-2 flex flex-col justify-between">
                           <img
                             src={url}
@@ -1410,8 +1458,8 @@ export default function DashboardClient({ workspace, initialPosts }: DashboardCl
                       <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">숏폼 배경 모션 스타일</span>
                       <div className="grid gap-2">
                         {[
-                          { id: 'stock' as const, label: '🎥 실사 스톡 동영상 배경 (한국화 4K 추천)', desc: '한국·동아시아인 우선 검색 + 공간·손 클립 폴백으로 세로 동영상을 재생하고 한글 자막·업체명을 합성합니다.' },
-                          { id: 'magazine' as const, label: '🖼️ AI 실사 매거진 모션 (고화질 실사)', desc: '한국인 인물·한국 배경 AI 실사 사진 4장을 생성해 사진만 부드럽게 줌인·패닝하고 타이틀·상호는 고정합니다.' },
+                          { id: 'stock' as const, label: '🎥 실사 스톡 동영상 배경 (저비용·움직임 우선)', desc: '업로드 사진·영상이 있으면 먼저 쓰고, 나머지는 업종 허용 키워드로 스톡 영상을 찾아 세로로 합성합니다.' },
+                          { id: 'magazine' as const, label: '🖼️ AI 실사 매거진 모션 (장면 통제형 · 크레딧 사용)', desc: '업로드 사진·영상이 있으면 먼저 쓰고, 빈 장면만 실내·오브제 AI 실사로 채워 줌인·패닝합니다.' },
                         ].map((mode) => {
                           const selected = shortMotionStyle === mode.id;
                           return (
@@ -1750,8 +1798,7 @@ export default function DashboardClient({ workspace, initialPosts }: DashboardCl
                 </label>
                 <div className="space-y-2">
                   {[
-                    { id: 'simple' as const, label: '📝 심플 정보형 (빠른 생성)', desc: '텍스트 중심 레이아웃으로 가장 빠르게 생성합니다. (기본값)' },
-                    { id: 'ai_magazine' as const, label: '🎨 AI 실사 매거진형 (고화질)', desc: '한국인·한국 배경 AI 실사 위에 매거진 텍스트를 올립니다.' },
+                    { id: 'simple' as const, label: '📝 기본 카드뉴스 (정적 폴백)', desc: '업로드 사진이 없으면 업종별 실내·오브제 정적 이미지로 4:5 슬라이드를 만듭니다. (기본값)' },
                     { id: 'user_photo' as const, label: '📸 내 사진 직접 첨부 (매장·시공)', desc: '직접 올린 1~5장 사진 위에 매거진 텍스트를 오버레이합니다.' },
                   ].map((mode) => {
                     const selected = cardVisualStyle === mode.id;

@@ -21,6 +21,8 @@ export interface Workspace {
   used_credits: number; // 사용한 크레딧
   is_active: boolean; // 활성화 여부
   card_theme?: 'modern_dark' | 'clean_light' | 'emerald_pro' | 'warm_editorial'; // 카드뉴스 브랜드 디자인 테마
+  sponsored?: boolean; // 대가성/협찬 플래그. 명시적 true일 때만 고지 문구를 노출합니다.
+  is_sponsored?: boolean;
   created_at: string;
 }
 
@@ -43,6 +45,7 @@ export interface CardSlide {
   slide_number: number;
   title: string;
   description: string;
+  evidence?: string; // 프로필에 있는 시간·좌석·메뉴 특징 한 줄. 없으면 렌더 시 프로필에서만 채움
   imageUrl?: string; // 사용자가 업로드한 실제 사진 URL (선택적, 심플형 내부 프레임)
   backgroundImageUrl?: string; // AI 실사 또는 사용자 업로드 매거진 풀블리드 배경
 }
@@ -74,7 +77,7 @@ export interface MarketingPost {
 
   // 카피라이터 에이전트(Agent 2) 생성 원고 영역
   seo_title?: string; // SEO/가이드 글 제목
-  seo_content?: string; // 약 1,500자 분량 블로그 원고 (마크다운 포맷)
+  seo_content?: string; // 가이드 원고 (한 줄 결론 → 특징 → 방문 전 참고 → 공식 링크)
   threads_body?: string; // 300자 내외 스레드/X 본문
   threads_first_comment?: string; // 스레드 첫 댓글용 가이드 링크 프로모션 멘트
   card_slides?: CardSlide[]; // 4~5장 분량 카드뉴스 슬라이드 내용 (jsonb)
@@ -118,6 +121,7 @@ export const CardSlideSchema = z.object({
   slide_number: z.number().int().min(1).max(10),
   title: z.string().max(22).describe('카드뉴스 슬라이드 제목 (1번 표지는 공백 포함 22자 이내 2줄 요약)'),
   description: z.string().max(50).describe('슬라이드 설명 문구 (최대 50자)'),
+  evidence: z.string().max(28).optional().describe('프로필에 실제로 있는 영업시간·좌석·메뉴 특징 한 줄. 없으면 빈 문자열'),
 });
 
 export const ShortSceneSchema = z.object({
@@ -138,13 +142,13 @@ export const ShortScriptSchema = z.object({
 
 export const CopywriterOutputSchema = z.object({
   seo_title: z.string().describe('검색엔진 최적화(SEO)용 매력적인 국문 타이틀'),
-  seo_content: z.string().describe('약 1500자 분량의 가독성 좋은 SEO 맞춤형 블로그 원고 (마크다운 포맷, 중간 및 마지막에 target_url 유기적 삽입)'),
+  seo_content: z.string().describe('가이드 원고. 한 줄 결론, 실제 특징 2~3개, 방문 전 참고 1줄, 공식 링크 순서. 프로필에 있는 사실만.'),
   threads_body: z.string().describe('300자 내외의 바이럴용 스레드/X 본문 (가독성 우수)'),
   threads_first_comment: z.string().describe('스레드 첫 댓글용 가이드 링크 또는 프로모션 멘트'),
   card_slides: z.array(CardSlideSchema).min(4).max(5).describe('4~5장의 가독성 좋은 카드뉴스용 슬라이드 텍스트 구성'),
   short_script: ShortScriptSchema.describe('30초 숏폼 (AI 성우 음성·자막 자동 영상) 대본 구성'),
   naver_title: z.string().describe('네이버 블로그 및 카페 커뮤니티에 맞춤형으로 사람의 호기심을 유도하는 국문 제목'),
-  naver_content: z.string().describe('네이버 맞춤형 친근하고 가독성 높은 원고 (단락 구분이 뚜렷하고 구어체를 조화롭게 활용한 바이럴 스타일)'),
+  naver_content: z.string().describe('네이버 원고. 한 줄 결론, 실제 특징 2~3개, 방문 전 참고 1줄, 공식 URL. 짧은 구어체.'),
   category_tags: z.array(z.string()).min(2).max(5).describe('콘텐츠 마케팅에 어울리는 관련 키워드 태그 (2~5개)'),
 });
 
@@ -192,7 +196,7 @@ export const CopywriterGeminiSchema = {
     },
     seo_content: {
       type: Type.STRING,
-      description: '약 1500자 분량의 가독성 좋은 SEO 맞춤형 블로그 원고 (마크다운 포맷, 반드시 지정된 target_url을 중간 및 하단에 자연스럽게 삽입)',
+      description: '가이드 원고. 한 줄 결론/상황 → 실제 특징 2~3개(짧은 문장) → 방문 전 참고 1줄 → 공식 링크. 질문형 도입과 체크리스트 금지. 프로필에 없는 정보 금지.',
     },
     threads_body: {
       type: Type.STRING,
@@ -211,8 +215,9 @@ export const CopywriterGeminiSchema = {
           slide_number: { type: Type.INTEGER },
           title: { type: Type.STRING, description: '슬라이드 제목. 1번 표지는 블로그 제목이 아닌 공백 포함 22자 이내 2줄 요약 헤드라인. 2~5번은 최대 22자.' },
           description: { type: Type.STRING, description: '슬라이드 설명 문구 (최대 50자)' },
+          evidence: { type: Type.STRING, description: '프로필 value_proposition에 실제로 있는 영업시간·좌석·메뉴 특징만 담은 한 줄(최대 28자). 프로필에 없으면 빈 문자열. 지어내지 말 것.' },
         },
-        required: ['slide_number', 'title', 'description'],
+        required: ['slide_number', 'title', 'description', 'evidence'],
       },
     },
     short_script: {
@@ -255,7 +260,7 @@ export const CopywriterGeminiSchema = {
     },
     naver_content: {
       type: Type.STRING,
-      description: '네이버 맞춤형 친근하고 가독성 높은 원고 (구어체 사용 및 단락 구분 명확, 자연스러운 바이럴 스타일)',
+      description: '네이버 원고. 한 줄 결론/상황 → 실제 특징 2~3개 → 방문 전 참고 1줄 → 공식 URL 단독 행. 마크다운 금지. 질문형 도입과 체크리스트 금지.',
     },
     category_tags: {
       type: Type.ARRAY,

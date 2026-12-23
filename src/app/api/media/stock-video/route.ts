@@ -1,12 +1,18 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { GoogleGenAI } from '@google/genai';
+import {
+  hitLooksUnsafe,
+  hookLooksWeak,
+  sanitizeStockQuery,
+  scoreStockHit,
+  stockAllowKeywords,
+  stockSearchQueries,
+} from '../../../../lib/media/stockVideoFilters';
 
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json().catch(() => ({}));
     const industry = String(body.industry || '').trim();
     const topic = String(body.topic || '').trim();
-    const brandName = String(body.brandName || '').trim();
 
     const pixabayKey = process.env.PIXABAY_API_KEY;
     if (!pixabayKey) {
@@ -14,29 +20,32 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ urls: [] });
     }
 
-    const { primaryQuery, fallbackQuery } = await buildKoreanizedQueries({
-      industry,
-      topic,
-      brandName,
-    });
+    const defaults = stockSearchQueries(industry);
+    const allow = stockAllowKeywords(industry);
+    const queries = uniqueQueries([
+      defaults.primaryQuery,
+      defaults.fallbackQuery,
+      ...allow.slice(2, 4),
+    ]);
 
-    const primaryUrls = await searchPixabayVertical(pixabayKey, primaryQuery);
-    let urls = [...primaryUrls];
-    let usedFallback = false;
-
-    // 한국·동아시아 클립이 전혀 없을 때만 공간·손 폴백 (서양인 인물 클립과 섞지 않음)
-    if (urls.length === 0) {
-      const fallbackUrls = await searchPixabayVertical(pixabayKey, fallbackQuery);
-      urls = uniqueUrls(fallbackUrls);
-      usedFallback = true;
+    const ranked: Array<{ url: string; tags: string; score: number; vertical: boolean }> = [];
+    for (const query of queries) {
+      const hits = await searchPixabayVertical(pixabayKey, query, industry);
+      ranked.push(...hits);
     }
+
+    const unique = uniqueRanked(ranked);
+    const hookSafe = unique.filter((item) => !hookLooksWeak(item.tags, industry) && item.score >= 0);
+    const ordered = (hookSafe.length > 0 ? hookSafe : unique.filter((item) => item.score >= 0));
+    const urls = ordered.map((item) => item.url);
 
     return NextResponse.json({
       urls,
-      primaryUrls,
-      primaryQuery,
-      fallbackQuery,
-      usedFallback,
+      primaryUrls: urls,
+      primaryQuery: defaults.primaryQuery,
+      fallbackQuery: defaults.fallbackQuery,
+      topic,
+      usedFallback: hookSafe.length === 0,
     });
   } catch (error: any) {
     console.error('[STOCK VIDEO ERROR]', error?.message || error);
@@ -44,87 +53,43 @@ export async function POST(req: NextRequest) {
   }
 }
 
-async function buildKoreanizedQueries(ctx: {
-  industry: string;
-  topic: string;
-  brandName: string;
-}): Promise<{ primaryQuery: string; fallbackQuery: string }> {
-  const defaults = {
-    primaryQuery: 'Korean business',
-    fallbackQuery: 'modern apartment living room',
-  };
+async function searchPixabayVertical(
+  apiKey: string,
+  query: string,
+  industry: string
+): Promise<Array<{ url: string; tags: string; score: number; vertical: boolean }>> {
+  const safeQuery = sanitizeStockQuery(query);
+  if (!safeQuery) return [];
 
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey) return defaults;
-
-  try {
-    const ai = new GoogleGenAI({ apiKey });
-    const response = await ai.models.generateContent({
-      model: 'gemini-3.5-flash-lite',
-      contents: `Create two English Pixabay VIDEO search queries for a Korean local-business short-form.
-Brand: ${ctx.brandName || 'local Korean business'}
-Industry: ${ctx.industry}
-Topic: ${ctx.topic}
-
-Return ONLY JSON:
-{"primaryQuery":"...","fallbackQuery":"..."}
-
-Rules:
-- Each value is 2~5 English words, no quotes inside values.
-- primaryQuery MUST emphasize Korean or East Asian people, or Korean places/backgrounds.
-  Examples: "Korean business", "Asian couple apartment", "Seoul city", "Asian cafe"
-- fallbackQuery MUST be ethnicity-neutral spaces, objects, or hands matching the industry.
-  Examples: "modern apartment living room", "signing document pen", "modern office desk", "coffee pouring"
-- No extra keys, no markdown.`,
-      config: { temperature: 0.2, maxOutputTokens: 120 },
-    });
-
-    const text = (response.text || '').trim();
-    const jsonMatch = text.match(/\{[\s\S]*\}/);
-    if (!jsonMatch) return defaults;
-    const parsed = JSON.parse(jsonMatch[0]);
-    const primaryQuery = sanitizeQuery(parsed?.primaryQuery) || defaults.primaryQuery;
-    const fallbackQuery = sanitizeQuery(parsed?.fallbackQuery) || defaults.fallbackQuery;
-    return { primaryQuery, fallbackQuery };
-  } catch {
-    return defaults;
-  }
-}
-
-function sanitizeQuery(value: unknown): string {
-  return String(value || '')
-    .replace(/["'\n]/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .slice(0, 80);
-}
-
-async function searchPixabayVertical(apiKey: string, query: string): Promise<string[]> {
-  if (!query) return [];
   const apiUrl =
     `https://pixabay.com/api/videos/?key=${encodeURIComponent(apiKey)}` +
-    `&q=${encodeURIComponent(query)}` +
-    `&orientation=vertical&per_page=8&safesearch=true`;
+    `&q=${encodeURIComponent(safeQuery)}` +
+    `&orientation=vertical&per_page=12&safesearch=true`;
 
   const res = await fetch(apiUrl, { cache: 'no-store' });
   if (!res.ok) {
-    console.warn('[STOCK VIDEO] Pixabay HTTP', res.status, query);
+    console.warn('[STOCK VIDEO] Pixabay HTTP', res.status, safeQuery);
     return [];
   }
 
   const data = await res.json();
   const hits = Array.isArray(data?.hits) ? data.hits : [];
-  const vertical: string[] = [];
-  const other: string[] = [];
+  const ranked: Array<{ url: string; tags: string; score: number; vertical: boolean }> = [];
 
   for (const hit of hits) {
+    const tags = String(hit?.tags || '');
+    if (hitLooksUnsafe(tags, safeQuery)) continue;
     const picked = pickVerticalMp4(hit);
     if (!picked) continue;
-    if (picked.vertical) vertical.push(picked.url);
-    else other.push(picked.url);
+    ranked.push({
+      url: picked.url,
+      tags,
+      score: scoreStockHit(tags, industry, true) + (picked.vertical ? 1 : 0),
+      vertical: picked.vertical,
+    });
   }
 
-  return uniqueUrls([...vertical, ...other]);
+  return ranked.sort((a, b) => b.score - a.score);
 }
 
 function pickVerticalMp4(hit: any): { url: string; vertical: boolean } | null {
@@ -144,6 +109,19 @@ function pickVerticalMp4(hit: any): { url: string; vertical: boolean } | null {
   };
 }
 
-function uniqueUrls(urls: string[]): string[] {
-  return Array.from(new Set(urls));
+function uniqueQueries(queries: string[]): string[] {
+  return Array.from(new Set(queries.map((query) => sanitizeStockQuery(query)).filter(Boolean)));
+}
+
+function uniqueRanked(
+  items: Array<{ url: string; tags: string; score: number; vertical: boolean }>
+): Array<{ url: string; tags: string; score: number; vertical: boolean }> {
+  const seen = new Set<string>();
+  const next: Array<{ url: string; tags: string; score: number; vertical: boolean }> = [];
+  for (const item of items.sort((a, b) => b.score - a.score)) {
+    if (seen.has(item.url)) continue;
+    seen.add(item.url);
+    next.push(item);
+  }
+  return next;
 }

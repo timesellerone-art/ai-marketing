@@ -3,24 +3,24 @@
  * Unsplash는 CORS(crossOrigin=anonymous)를 허용해 캔버스에 그릴 수 있습니다.
  */
 
-const Q = 'auto=format&fit=crop&w=1600&q=80';
+const Q = 'auto=format&fit=crop&crop=focalpoint&fp-x=0.5&fp-y=0.62&w=1080&h=1350&q=80';
 
 function unsplash(id: string): string {
   return `https://images.unsplash.com/photo-${id}?${Q}`;
 }
 
 const CAFE_POOL = [
-  unsplash('1554118811-1e0d58224f24'),
   unsplash('1495474472287-4d71bcdd2085'),
-  unsplash('1501339847302-ac426a4a7cbb'),
-  unsplash('1504674900247-0877df9cc836'),
-  unsplash('1414235077428-338989a2e8c0'),
+  unsplash('1498804103079-a6351b050096'),
+  unsplash('1511920170033-f8396924c348'),
+  unsplash('1447933601403-0c6688de566e'),
+  unsplash('1509042239860-f550ce710b93'),
 ];
 
 const CLINIC_POOL = [
   unsplash('1629909613654-28e377c37b09'),
   unsplash('1576091160399-112ba8d25d1d'),
-  unsplash('1519494026892-80bbd2d6fd0d'),
+  unsplash('1516549655169-df83a0774514'),
   unsplash('1579684385127-1ef15d508118'),
 ];
 
@@ -32,18 +32,17 @@ const LAW_POOL = [
 ];
 
 const ESTATE_POOL = [
-  unsplash('1600585154340-be6161a56a0c'),
   unsplash('1600607687939-ce8a6c25118c'),
-  unsplash('1560518883-ce09059eeffa'),
   unsplash('1618221195710-dd6b41faaea6'),
   unsplash('1560448204-e02f11c3d0e2'),
+  unsplash('1493809842364-78817add7ffb'),
 ];
 
 const SHOP_POOL = [
-  unsplash('1441986300917-64674bd600d8'),
-  unsplash('1607082348824-0a96f2a4b9da'),
-  unsplash('1556742049-0cfed4f6a45d'),
   unsplash('1523275335684-37898b6baf30'),
+  unsplash('1526170375885-4d8ecf77b99f'),
+  unsplash('1505740420928-5e560c06d30e'),
+  unsplash('1521572267360-ee0c2909d518'),
 ];
 
 const DEFAULT_POOL = [
@@ -65,10 +64,10 @@ export function photorealFallbackPool(industry?: string | null): string[] {
   ) {
     return CAFE_POOL;
   }
-  if (includesAny(raw, ['clinic', '병원', '클리닉', '의원', '피부과', '치과', '한의원'])) {
+  if (includesAny(raw, ['clinic', '병원', '클리닉', '의원', '피부과', '치과', '한의원', '재활', '정형', '의학과', '물리치료', '도수', 'hospital', 'medical', 'physio'])) {
     return CLINIC_POOL;
   }
-  if (includesAny(raw, ['law', 'legal', '법률', '변호사', '세무', '법무'])) {
+  if (includesAny(raw, ['law', 'legal', '법률', '변호사', '세무', '세무사', '회계', '법무', '법무사', '노무사'])) {
     return LAW_POOL;
   }
   if (includesAny(raw, ['realestate', 'estate', '부동산', '중개', '인테리어'])) {

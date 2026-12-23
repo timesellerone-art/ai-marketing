@@ -8,6 +8,13 @@ export const COMMON_STYLE_BANS = [
   '해 주었습니다',
   '주었습니다',
   '해줬습니다',
+  '랍니다',
+  '되었답니다',
+  '공유해 드립니다',
+  '공유해드립니다',
+  '자아내기에 충분',
+  '어떨까요',
+  '어떠세요',
   '힐링 요소',
   '매력 포인트',
   '알아보겠습니다',
@@ -26,6 +33,8 @@ const MEDICAL_SENSITIVE = [
   '즉시 치료',
   '무조건 낫',
   '병원 안 가도',
+  '통증 완전 제거',
+  '시술 즉시 완쾌',
 ];
 
 const LEGAL_SENSITIVE = [
@@ -34,6 +43,8 @@ const LEGAL_SENSITIVE = [
   '100% 승소',
   '무조건 이깁',
   '책임 면제 보장',
+  '세금 무조건',
+  '환급 보장',
 ];
 
 const ESTATE_SENSITIVE = [
@@ -42,6 +53,23 @@ const ESTATE_SENSITIVE = [
   '원금 보장',
   '무조건 상승',
   '투자 보장',
+  '확정 시세',
+  '무조건 수익',
+];
+
+const FAKE_REVIEW_PATTERNS = [
+  '저 역시',
+  '저도 이용',
+  '저도 받아',
+  '달고 살',
+  '받고 나니',
+  '한결 가벼워',
+  '직접 받아보니',
+  '제가 받아본',
+  '체험해 보니',
+  '제게는',
+  '직접 찾아보',
+  '제가 방문',
 ];
 
 const PRICE_SENSITIVE = [
@@ -60,10 +88,10 @@ export function resolveIndustryFamily(industry?: string | null): IndustryFamily 
   if (['cafe', '카페', '음식', '맛집', '식당', '베이커리', '디저트', '레스토랑', '푸드'].some((n) => raw.includes(n))) {
     return 'cafe';
   }
-  if (['clinic', '병원', '클리닉', '의원', '피부과', '치과', '한의원'].some((n) => raw.includes(n))) {
+  if (['clinic', '병원', '클리닉', '의원', '피부과', '치과', '한의원', '재활', '정형', '의학과', '물리치료', '도수', 'hospital', 'medical', 'physio'].some((n) => raw.includes(n))) {
     return 'clinic';
   }
-  if (['law', 'legal', '법률', '변호사', '세무', '법무'].some((n) => raw.includes(n))) {
+  if (['law', 'legal', '법률', '변호사', '세무', '세무사', '회계', '법무', '법무사', '노무사'].some((n) => raw.includes(n))) {
     return 'law';
   }
   if (['realestate', 'estate', '부동산', '중개', '인테리어'].some((n) => raw.includes(n))) {
@@ -152,6 +180,15 @@ export function detectUnconfirmedPrices(
   return hits;
 }
 
+export function detectFakeReviews(text: string, industry?: string | null): string[] {
+  const family = resolveIndustryFamily(industry);
+  if (family !== 'clinic' && family !== 'law' && family !== 'estate' && family !== 'general') {
+    return [];
+  }
+  const haystack = text || '';
+  return FAKE_REVIEW_PATTERNS.filter((phrase) => haystack.includes(phrase));
+}
+
 export function detectUncertainLeak(
   text: string,
   analysis: PhotoVisionAnalysis | null | undefined
@@ -167,6 +204,7 @@ export interface StyleGuardReport {
   repeatedEndings: string[];
   unconfirmedPrices: string[];
   uncertainLeaks: string[];
+  fakeReviews: string[];
   needsConfirmation: string[];
   failed: boolean;
 }
@@ -187,6 +225,7 @@ export function inspectContentGuards(params: {
     params.profileText || ''
   );
   const uncertainLeaks = detectUncertainLeak(params.text, params.photoAnalysis);
+  const fakeReviews = detectFakeReviews(params.text, params.industry);
   const needsConfirmation = Array.from(
     new Set([...(params.photoAnalysis?.uncertain || []), ...sensitivePhrases, ...unconfirmedPrices])
   );
@@ -195,7 +234,9 @@ export function inspectContentGuards(params: {
     bannedPhrases.length > 0 ||
     repeatedEndings.length >= 2 ||
     uncertainLeaks.length > 0 ||
-    unconfirmedPrices.length > 0;
+    unconfirmedPrices.length > 0 ||
+    fakeReviews.length > 0 ||
+    sensitivePhrases.length > 0;
 
   return {
     bannedPhrases,
@@ -203,6 +244,7 @@ export function inspectContentGuards(params: {
     repeatedEndings,
     unconfirmedPrices,
     uncertainLeaks,
+    fakeReviews,
     needsConfirmation,
     failed,
   };
@@ -215,6 +257,7 @@ export function formatGuardReport(report: StyleGuardReport): string {
   if (report.sensitivePhrases.length) lines.push(`- 업종 민감/금칙어 확인 대상: [${report.sensitivePhrases.join(', ')}]`);
   if (report.unconfirmedPrices.length) lines.push(`- 사진·프로필에 없는 가격/할인: [${report.unconfirmedPrices.join(', ')}]`);
   if (report.uncertainLeaks.length) lines.push(`- 확인 보류(uncertain) 항목이 본문에 반영됨: [${report.uncertainLeaks.join(', ')}]`);
+  if (report.fakeReviews.length) lines.push(`- 실제 경험이 아닌 1인칭 후기: [${report.fakeReviews.join(', ')}]`);
   if (report.needsConfirmation.length) lines.push(`- 확인 플래그: [${report.needsConfirmation.join(', ')}]`);
   return lines.length ? lines.join('\n') : '- 공통 가드 사전 검사 통과';
 }
@@ -222,7 +265,8 @@ export function formatGuardReport(report: StyleGuardReport): string {
 export const COMMON_STYLE_PROMPT_RULES = `
 15. **전 채널 공통 문체 가드 (블로그·카드뉴스·숏폼 동일 적용)**:
    - seo_content, naver_content, threads_body, card_slides(title/description), short_script(narration/subtitle/caption/hook_variants) 모두 같은 규칙을 따르십시오.
-   - 금지 표현: "~해줍니다", "~해 줍니다", "~주었습니다", "~해주었습니다", "힐링 요소", "매력 포인트", "~하셨나요?", "~좋아요.", "~입니다." 남발, 안내 방송 톤.
+   - 금지 표현: "~해줍니다", "~해 줍니다", "~주었습니다", "~해주었습니다", "~랍니다", "~되었답니다", "공유해 드립니다", "자아내기에 충분", "~어떨까요?", "힐링 요소", "매력 포인트", "~하셨나요?", "~적 있으신가요?", "잘 아실 겁니다", "~좋아요.", "~입니다." 남발, 안내 방송 톤.
+   - 병원·클리닉·부동산·법률·세무에서는 실제 경험이 아닌 1인칭 후기("저 역시", "받고 나니", "한결 가벼워지는")와 확정 효능·가격·수익 표현을 쓰지 마십시오.
    - 같은 종결어미를 2문장 연속으로 반복하지 마십시오.
    - 친구나 팔로워에게 말하듯 구어체("~죠?", "~거든요", "~해요")를 쓰고, 숨 쉬는 지점에 쉼표(,)를 넣으십시오.
    - 업종과 무관하게 사진·프로필에 없는 효능, 보장, 가격, 할인, 조건을 새로 만들지 마십시오.

@@ -54,6 +54,12 @@ const PhotoVisionGeminiSchema = {
   required: ['images'],
 };
 
+function asBool(value: unknown): boolean {
+  if (typeof value === 'boolean') return value;
+  if (typeof value === 'string') return value.trim().toLowerCase() === 'true';
+  return false;
+}
+
 function uniqueStrings(values: string[]): string[] {
   const seen = new Set<string>();
   const out: string[] = [];
@@ -174,6 +180,86 @@ Hard rules:
   } catch (err: any) {
     console.warn('[PHOTO VISION] Analysis failed, continuing without photo facts:', err?.message || err);
     return emptyAnalysis();
+  }
+}
+
+export interface BackgroundVisualInspection {
+  prominentSignage: boolean;
+  readableText: boolean;
+  subjectType: string;
+  facts: string[];
+}
+
+const EMPTY_BACKGROUND_INSPECTION: BackgroundVisualInspection = {
+  prominentSignage: false,
+  readableText: false,
+  subjectType: '',
+  facts: [],
+};
+
+/**
+ * 카드뉴스/숏폼 배경 컷에서 간판·상호·로고·읽히는 글자가 크게 잡혔는지 검사합니다.
+ * 분석 실패 시 생성을 막지 않도록 간판 없음으로 두고, 호출 측 크롭·폴백이 이어서 동작합니다.
+ */
+export async function inspectBackgroundVisual(source: {
+  url?: string;
+  buffer?: Buffer;
+  mimeType?: string;
+}): Promise<BackgroundVisualInspection> {
+  const apiKey = process.env.GEMINI_API_KEY;
+  if (!apiKey) return EMPTY_BACKGROUND_INSPECTION;
+
+  let inline: { mimeType: string; data: string } | null = null;
+  if (source.buffer && source.buffer.byteLength >= 32) {
+    inline = {
+      mimeType: source.mimeType || 'image/jpeg',
+      data: source.buffer.toString('base64'),
+    };
+  } else if ((source.url || '').trim()) {
+    inline = await fetchImageInline(source.url!.trim());
+  }
+  if (!inline) return EMPTY_BACKGROUND_INSPECTION;
+
+  const prompt = `Inspect this background photo for local-business card news.
+Return ONLY JSON:
+{"prominentSignage":false,"readableText":false,"subjectType":"...","facts":["..."]}
+
+Rules:
+- prominentSignage is true if a shop sign, fascia, neon name, storefront name, logo, menu board, or brand mark is clearly visible and large enough to read or identify a business.
+- readableText is true if any letters, Korean/English words, prices, or logos can be read.
+- subjectType is a short visible label of the main object or interior detail actually shown.
+- facts are short observational statements of what is actually visible. No marketing language.
+- Do not guess a business name unless the text is clearly readable.`;
+
+  try {
+    const ai = new GoogleGenAI({ apiKey });
+    const response = await ai.models.generateContent({
+      model: 'gemini-3.5-flash-lite',
+      contents: [
+        {
+          role: 'user',
+          parts: [{ text: prompt }, { inlineData: { mimeType: inline.mimeType, data: inline.data } }],
+        },
+      ],
+      config: {
+        responseMimeType: 'application/json',
+        temperature: 0.1,
+        maxOutputTokens: 512,
+      },
+    });
+    const text = (response.text || '').trim();
+    const jsonMatch = text.match(/\{[\s\S]*\}/);
+    if (!jsonMatch) return EMPTY_BACKGROUND_INSPECTION;
+    const parsed = JSON.parse(jsonMatch[0]);
+    return {
+      prominentSignage: asBool(parsed?.prominentSignage),
+      readableText: asBool(parsed?.readableText),
+      subjectType: String(parsed?.subjectType || '').trim(),
+      facts: uniqueStrings(Array.isArray(parsed?.facts) ? parsed.facts.map(String) : []),
+    };
+  } catch (err: any) {
+    console.warn('[PHOTO VISION] Background inspection failed:', err?.message || err);
+    return EMPTY_BACKGROUND_INSPECTION;
   }
 }
 

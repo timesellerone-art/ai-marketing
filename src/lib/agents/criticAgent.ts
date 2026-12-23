@@ -4,6 +4,12 @@ import { CriticGeminiSchema } from '../marketing/types';
 import type { CriticOutput, MarketingPost } from '../marketing/types';
 import { formatPhotoVisionForPrompt, type PhotoVisionAnalysis } from '../media/photoVision';
 import { formatGuardReport, inspectContentGuards } from './styleGuards';
+import {
+  formatBlogStyleReport,
+  inspectBlogBodies,
+  isSponsorshipExplicitlyTrue,
+  applySponsorshipDisclosure,
+} from './blogPipeline';
 
 /**
  * 비평가 검수 에이전트 3 (Critic)
@@ -25,7 +31,7 @@ export async function runCriticAgent(
   // 1. 워크스페이스 정보 조회 (금칙어 확인용)
   const { data: workspace, error: workspaceError } = await supabaseAdmin
     .from('workspaces')
-    .select('id, name, industry, forbidden_words, target_audience, value_proposition')
+    .select('*')
     .eq('id', workspaceId)
     .single();
 
@@ -34,15 +40,18 @@ export async function runCriticAgent(
   }
 
   const forbiddenWords = workspace.forbidden_words || [];
+  const sponsored = isSponsorshipExplicitlyTrue(workspace as Record<string, unknown>);
+  const seoContent = applySponsorshipDisclosure(postDraft.seo_content || '', sponsored);
+  const naverContent = applySponsorshipDisclosure(postDraft.naver_content || '', sponsored);
 
   // 2. 고밀도 데이터 검사를 위한 문자열 병합 (대소문자 구분 없음)
   const contentSnapshot = [
     postDraft.seo_title || '',
-    postDraft.seo_content || '',
+    seoContent,
     postDraft.threads_body || '',
     postDraft.threads_first_comment || '',
     postDraft.naver_title || '',
-    postDraft.naver_content || '',
+    naverContent,
     JSON.stringify(postDraft.card_slides || {}),
     JSON.stringify(postDraft.short_script || {}),
   ].join('\n');
@@ -70,6 +79,11 @@ export async function runCriticAgent(
     '주었습니다',
     '힐링 요소',
     '매력 포인트',
+    '랍니다',
+    '공유해 드립니다',
+    '자아내기에 충분',
+    '적 있으신가요',
+    '잘 아실 겁니다',
   ];
   const detectedCliches: string[] = [];
   for (const cliche of aiCliches) {
@@ -84,6 +98,14 @@ export async function runCriticAgent(
     forbiddenWords,
     photoAnalysis,
     profileText: `${workspace.value_proposition || ''} ${workspace.name || ''}`,
+  });
+  const blogStyleReport = inspectBlogBodies({
+    seoContent,
+    naverContent,
+    targetUrl: workspace.target_url,
+    sponsored,
+    industry: workspace.industry,
+    valueProposition: workspace.value_proposition,
   });
 
   // 4. Gemini 호출 설정
@@ -103,22 +125,25 @@ export async function runCriticAgent(
 1. **허위 과장 및 환각 주장 검출 (-30점 / 발견 시):** 고객사의 업종, 타겟 고객층, 가치 제안 및 핵심 소구점(${workspace.value_proposition}) 등의 기초 브랜드 환경 정보에서 밝히지 않은 허위 기능, 가짜 수치(과장된 매출 상승율 등), 지어낸 성공 스토리, 가상의 후기, 꾸며낸 가격 할인 정보 등의 허위 주장(환각 현상)이 발견될 경우, 즉시 -30점을 대폭 감점 처리하십시오.
 2. **금칙어 사용 (-20점 / 발견 건당):** 브랜드 금칙어(${forbiddenWords.join(', ')})가 원고 내에 포함되어 있으면 예외 없이 무조건 대폭 감점하십시오.
 3. **AI 상투적인 어휘 및 기계적 구조 (-10점 / 발견 건당):** 독자의 흥미를 떨어뜨리는 AI 클리셰 말투(예: "~에 대해 알아보겠습니다", "첫째로, 둘째로", "혁신적인", "비약적인", "첫걸음" 등)나 천편일률적인 서술 구조는 감점의 핵심 요인입니다.
-   - **첫 문장 인사 금지:** 본문 첫 문장에 "안녕하세요!", "반갑습니다!", "오늘은 ~ 이야기를 가져왔어요" 등이 기재된 경우 무조건 감점하십시오. 독자의 생생한 고민이나 상황으로 즉각 시작해야 합니다.
+   - **첫 문장 인사·질문 금지:** 본문 첫 문장에 "안녕하세요!", "반갑습니다!", "오늘은 ~ 이야기를 가져왔어요", "~적 있으신가요?", "잘 아실 겁니다" 등이 기재된 경우 무조건 감점하십시오. 블로그/가이드는 한 줄 결론이나 상황으로 시작해야 합니다.
    - **소제목 결론 표현 금지:** 소제목(H2, H3)이나 본문 내에 "글을 마치며", "결론적으로", "마무리하며" 같은 뻔하고 진부한 표현이 들어간 경우 즉시 감점하십시오.
    - **문미 어미 중복 금지:** 동일한 문장 끝맺음 어미가 연달아 2문장 연속 똑같이 끝날 경우 다양성 결여로 감점하십시오. 블로그·카드뉴스·숏폼 모두 동일합니다.
-   - **공통 금지어:** "~해줍니다", "~주었습니다", "힐링 요소", "매력 포인트"가 어느 채널에든 있으면 감점하고 불합격 처리하십시오.
+   - **공통 금지어:** "~해줍니다", "~주었습니다", "~랍니다", "공유해 드립니다", "자아내기에 충분", "힐링 요소", "매력 포인트"가 어느 채널에든 있으면 감점하고 불합격 처리하십시오.
+   - **블로그/가이드 고정 구조:** seo_content와 naver_content는 [한 줄 결론/상황] → [실제 특징 2~3개] → [방문 전 참고 1줄] → [공식 링크] 순서여야 합니다. "~적 있으신가요?", "잘 아실 겁니다" 같은 질문형 도입, 1·2·3 체크리스트, 프로필에 없는 이론 설명이 있으면 불합격 처리하십시오.
    - **사진 일치:** 업로드 사진 facts/pricesOrRates에 없는 효능·보장·가격·조건을 단정하면 감점하십시오. uncertain 항목을 본문에 단정하면 확인 플래그로 올리고 불합격 처리하십시오.
+   - **배경·훅 정합:** 카드 표지·hook_variants·1번 visual이 서로 다른 장면을 말하면 감점하십시오. 훅이 말하는 물건·손·실내 디테일과 visual이 다르거나, visual이 매장 간판·외관이면 불합격입니다. visual에 간판·로고·다른 상호 노출을 요구하면 감점하십시오.
    - **업종 민감 표현:** 의료·법률·부동산·가격/할인 표현은 프로필 금칙어 및 확인 플래그와 함께 검수하십시오.
 4. **임의 시간 단정 및 문맥 불일치 검출 (-15점 / 발견 시):**
    - 브랜드 명세에 없는 구체적인 소요 시간(예: "3초 만에", "10초 만에" 등)을 임의로 날조했거나, 본문 주제(예: 원상복구 특약)와 브랜드 해결책(예: 특약 핵심 요약 및 조항 검토)이 어긋나서 1:1로 일관성 있게 일치하지 않는 경우 감점하십시오.
 5. **오탈자 및 제휴 고지 누락 검수 (-10점 / 발견 시):**
    - 브랜드 고유 단어(이사, 청소, 인터넷, 보험, 렌탈 등)의 철자가 한 글자라도 틀렸거나 변형된 경우(예: 이샤, 정소, 인테넷 등) 감점하십시오.
-   - 브랜드 명세에 '대가성 고지'가 언급되었거나 마케팅 성격의 블로그 글인데 최하단에 투명한 제휴/대가성 고지 문구(1줄 안내)가 누락된 경우 감점하십시오.
+   - 대가성/협찬 플래그가 명시적으로 true가 아닌데 대가성 고지 문구가 있으면 감점하고 불합격 처리하십시오. 플래그가 true가 아니면 고지 문구 누락으로 감점하지 마십시오. 현재 플래그: ${sponsored ? 'true' : 'false'}.
+   - 병원·클리닉·부동산·법률·세무에서 실제 경험이 아닌 1인칭 후기나 확정 효능·가격·수익 표현이 있으면 불합격 처리하십시오.
 6. **고전환 CTA 앵커 텍스트 검수 (-10점 / 발견 시):**
    - 마지막에 위치한 행동 촉구(CTA) 마크다운 링크의 앵커 텍스트가 단순히 \`[브랜드명 바로가기]\` 나 \`[링크]\` 등으로 건조하고 상투적으로 쓰여진 경우 감점하십시오. 구체적인 혜택과 행동을 담은 매혹적인 문구여야 합니다.
 7. **네이버 채널 마크다운 기호 사용 검출 (-25점 / 발견 시):**
-   - 네이버 블로그 및 네이버 카페 전용 원고(\`naver_title\`, \`naver_content\`)에 마크다운 기호(\`#\`, \`##\`, \`###\`, \`**\`, \`__\`, \`---\` 등) 또는 마크다운 링크 문법(\`[텍스트](URL)\`)이 단 1개라도 포함되어 있으면 **즉시 -25점을 감점**하고 불합격 처리(80점 미만)하십시오. 반드시 사람이 쓴 것처럼 소제목은 \`■ 소제목\` 또는 \`1. 소제목\`으로만 단정하게 구성해야 하며, 링크는 마크다운이 아닌 생(Raw) URL 주소 한 줄 띄움으로 서술되도록 강력한 수정 피드백을 기술해 주십시오.
-8. **순수 정보 비율 검증 (독자 가치 만족도):** 전체 분량 중 광고나 홍보성 미사여구를 제외하고, 독자가 실제로 배울 점이나 유익함을 느끼는 '순수 고품질 정보'가 최소 80% 이상인지 정성 평가하십시오. 정보 비율이 낮고 뻔한 광고판 원고라면 불합격(80점 미만) 처리하십시오.
+   - 네이버 블로그 및 네이버 카페 전용 원고(\`naver_title\`, \`naver_content\`)에 마크다운 기호(\`#\`, \`##\`, \`###\`, \`**\`, \`__\`, \`---\` 등) 또는 마크다운 링크 문법(\`[텍스트](URL)\`)이 단 1개라도 포함되어 있으면 **즉시 -25점을 감점**하고 불합격 처리(80점 미만)하십시오. 번호 소제목이나 체크리스트로 나누지 말고, 링크는 마크다운이 아닌 생(Raw) URL 주소 한 줄로 두십시오.
+8. **순수 정보 비율 검증 (독자 가치 만족도):** 블로그/가이드는 프로필에 있는 실제 특징이 본문의 중심인지 보십시오. 분량을 늘리려고 이론·체크리스트·가상 후기를 넣으면 불합격입니다. 광고 미사여구만 있고 확인 가능한 특징이 없으면 불합격(80점 미만) 처리하십시오.
 9. **수정 지시사항 기술:** 점수가 80점 미만으로 불합격된 경우, 카피라이터가 해당 내용을 고쳐 합격선에 오를 수 있도록 감점 항목과 "이렇게 수정하라"는 명확한 수정 가이드라인(suggested_modifications)을 항목별로 꼼꼼하게 도출해 주십시오.
 `;
 
@@ -140,6 +165,7 @@ ${detectedCliches.length > 0
   : '- 기계식 상투 단어 검출 없음'
 }
 ${formatGuardReport(guardReport)}
+${formatBlogStyleReport(blogStyleReport)}
 
 ### 업로드 사진 Vision 추출 (facts만 사실, uncertain은 확인 보류)
 """
@@ -150,7 +176,7 @@ ${formatPhotoVisionForPrompt(photoAnalysis)}
 - 블로그 제목: ${postDraft.seo_title || '(비어있음)'}
 - 블로그 본문 (SEO):
 """
-${postDraft.seo_content || '(비어있음)'}
+${seoContent || '(비어있음)'}
 """
 - 스레드 본문: ${postDraft.threads_body || '(비어있음)'}
 - 스레드 첫 댓글: ${postDraft.threads_first_comment || '(비어있음)'}
@@ -161,7 +187,7 @@ ${JSON.stringify(postDraft.short_script || {}, null, 2)}
 - 네이버 포스트 제목: ${postDraft.naver_title || '(비어있음)'}
 - 네이버 포스트 본문:
 """
-${postDraft.naver_content || '(비어있음)'}
+${naverContent || '(비어있음)'}
 """
 
 ### 미션
@@ -221,12 +247,12 @@ ${postDraft.naver_content || '(비어있음)'}
     const forbiddenHits = (forbiddenWords || []).filter((word: string) =>
       word && (contentSnapshot.toLowerCase().includes(word.toLowerCase()))
     );
-    if (guardReport.failed || forbiddenHits.length > 0) {
+    if (guardReport.failed || blogStyleReport.failed || forbiddenHits.length > 0) {
       result.passed = false;
       result.score = Math.min(result.score ?? 0, 72);
-      const extra = formatGuardReport(guardReport);
+      const extra = `${formatGuardReport(guardReport)}\n${formatBlogStyleReport(blogStyleReport)}`;
       result.feedback = `${result.feedback || ''}\n[공통 가드 검수]\n${extra}`.trim();
-      result.suggested_modifications = `${result.suggested_modifications || ''}\n공통 금지어·종결어미 반복·사진 불일치·업종 민감 표현을 제거하고, 사진 facts와 프로필에 있는 내용만 남기십시오.\n${extra}`.trim();
+      result.suggested_modifications = `${result.suggested_modifications || ''}\n블로그/가이드는 한 줄 결론, 실제 특징 2~3개, 방문 전 참고 1줄, 공식 링크 순서로 다시 쓰고, 질문형 도입·체크리스트·금지 표현·대가성 문구를 빼십시오.\n${extra}`.trim();
     }
     return result;
   } catch (parseError: any) {

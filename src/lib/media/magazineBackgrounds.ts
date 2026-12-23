@@ -1,6 +1,8 @@
 import { GoogleGenAI } from '@google/genai';
 import { supabaseAdmin } from '../supabase/admin';
 import type { CardSlide } from '../marketing/types';
+import { inspectBackgroundVisual } from './photoVision';
+import { isUserUploadedImageUrl, photorealFallbackAt } from './sceneImageFallbacks';
 
 /**
  * 카드뉴스 슬라이드별 글자 없는 실사 영어 프롬프트를 만들고
@@ -42,18 +44,30 @@ export async function attachAiMagazineBackgrounds(params: {
   const nextSlides: CardSlide[] = [];
   for (let i = 0; i < slides.length; i++) {
     const slide = slides[i];
+    const existingUserUrl = [slide.backgroundImageUrl, slide.imageUrl].find((url) => isUserUploadedImageUrl(url));
+    if (existingUserUrl) {
+      nextSlides.push({ ...slide, imageUrl: existingUserUrl, backgroundImageUrl: existingUserUrl });
+      continue;
+    }
+
     const prompt = prompts[i] || buildFallbackPrompt(industry, slide.title, topic);
     try {
-      const buffer = await generateImagenSquare(ai, prompt);
+      const buffer = await generateSignageSafeSquare(ai, prompt, slide.title, topic);
       if (!buffer) {
-        nextSlides.push(slide);
+        nextSlides.push({
+          ...slide,
+          backgroundImageUrl: photorealFallbackAt(industry, i),
+        });
         continue;
       }
       const url = await uploadMagazineBackground(workspaceId, postId, i, buffer);
       nextSlides.push({ ...slide, backgroundImageUrl: url });
     } catch (err: any) {
       console.warn(`[MAGAZINE BG] Slide ${i + 1} imagen failed, simple fallback:`, err?.message || err);
-      nextSlides.push(slide);
+      nextSlides.push({
+        ...slide,
+        backgroundImageUrl: photorealFallbackAt(industry, i),
+      });
     }
   }
 
@@ -96,7 +110,7 @@ export async function generatePhotorealDataUrls(params: {
   for (let i = 0; i < cardSlides.length; i++) {
     try {
       const prompt = prompts[i] || buildFallbackPrompt(industry, cardSlides[i].title, topic);
-      const buffer = await generateImagenSquare(ai, prompt);
+      const buffer = await generateSignageSafeSquare(ai, prompt, cardSlides[i].title, topic);
       urls.push(buffer ? `data:image/jpeg;base64,${buffer.toString('base64')}` : '');
     } catch (err: any) {
       console.warn(`[PHOTOREAL] Scene ${i + 1} failed:`, err?.message || err);
@@ -117,22 +131,23 @@ async function generateEnglishPhotoPrompts(
   }
 ): Promise<string[]> {
   const slideLines = ctx.slides
-    .map((s, i) => `${i + 1}. title: ${s.title} | description: ${s.description}`)
+    .map((s, i) => `${i + 1}. title: ${stripIdentityKeywords(s.title, ctx.brandName)} | description: ${stripIdentityKeywords(s.description || '', ctx.brandName)}`)
     .join('\n');
 
   const prompt = `You convert Korean marketing slide titles into English photorealistic photography prompts with modern Korean local context.
-Brand: ${ctx.brandName}
-Industry: ${ctx.industry}
-Value proposition: ${ctx.valueProposition}
-Topic: ${ctx.topic}
+Industry context: ${stripIdentityKeywords(ctx.industry, ctx.brandName)}
+Topic context: ${stripIdentityKeywords(ctx.topic, ctx.brandName)}
 
 Slides:
 ${slideLines}
 
 Rules:
 - Return ONLY a JSON array of strings, one prompt per slide, same order, same length as slides.
-- Each prompt must describe a real-world editorial photograph matching the Korean industry and that slide's meaning.
-- Every prompt MUST include exactly: Korean person in their 30s, East Asian Korean appearance, modern Korean apartment or office context, Korean Won currency if needed, no US dollars, warm natural daylight photography, full color, bright daylight, photorealistic editorial photography, no grayscale, no black and white, no 3D render, no CGI, no architectural visualization, no text, no letters
+- Each prompt must be English only. Do not include brand names, neighborhood names, city names, romanized place names, or any Korean/Hangul characters.
+- Each prompt must describe a real-world editorial photograph matching the industry context and that slide's meaning.
+- Use only indoor, object, detail, or empathy scenes such as an office worker at a monitor, a private treatment room, or a warmly lit table.
+- Never a building exterior, shop entrance, street view, facade, storefront, alley, or commercial sign.
+- Every prompt MUST include exactly: Korean person in their 30s, East Asian Korean appearance, modern Korean apartment or office context, Korean Won currency if needed, no US dollars, warm natural daylight photography, full color, bright daylight, photorealistic editorial photography, no grayscale, no black and white, no 3D render, no CGI, no architectural visualization, no text, no letters, no signboard, no shop sign, no fascia, no logo, no brand mark, no readable menu, no store name
 - No Caucasian or Western-looking people. No desaturated or monochrome images. No miniature/3D buildings.
 - No people with readable clothing logos. No UI, no typography, no Korean or English words in the scene. No US dollar bills.
 - Square 1:1 composition, cinematic but natural, high detail. One prompt per slide including the last CTA/ending slide.`;
@@ -155,14 +170,28 @@ Rules:
   if (!Array.isArray(parsed) || parsed.length === 0) {
     throw new Error('Empty prompt array');
   }
-  return ctx.slides.map((_, i) => {
+  return ctx.slides.map((slide, i) => {
     const p = String(parsed[i] || parsed[0] || '');
-    return ensureNoTextClause(p);
+    const scene = stripIdentityKeywords(`${slide.title || ''} ${slide.description || ''}`, ctx.brandName);
+    return ensureNoTextClause(`${stripIdentityKeywords(p, ctx.brandName)}. Scene mood: ${scene || 'interior detail'}.`);
   });
 }
 
+function stripIdentityKeywords(text: string, brandName?: string): string {
+  let next = String(text || '');
+  const brand = (brandName || '').trim();
+  if (brand) next = next.split(brand).join(' ');
+  next = next.replace(/[가-힣]+/g, ' ');
+  next = next.replace(/\b(asan|baebang|cheonan|seoul|busan|incheon|daegu|daejeon|gwangju|ulsan|sejong|suwon|gangnam|hongdae|itaewon)\b/gi, ' ');
+  next = next.replace(/\b(storefront|facade|exterior|street|entrance|alley|signboard|signage|logo|shopfront|building)\b/gi, ' ');
+  return next.replace(/\s+/g, ' ').trim();
+}
+
 const KOREAN_PHOTOREAL_CLAUSE =
-  'Korean person in their 30s, East Asian Korean appearance, modern Korean apartment or office context, Korean Won currency if needed, no US dollars, warm natural daylight photography, full color, bright daylight, photorealistic editorial photography, no grayscale, no black and white, no 3D render, no CGI, no architectural visualization, no text, no letters';
+  'Korean person in their 30s, East Asian Korean appearance, modern Korean apartment or office context, Korean Won currency if needed, no US dollars, warm natural daylight photography, full color, bright daylight, photorealistic editorial photography, no grayscale, no black and white, no 3D render, no CGI, no architectural visualization, no text, no letters, no signboard, no shop sign, no fascia, no logo, no brand mark, no readable menu, no store name, no storefront exterior, no building exterior, no street view, no store entrance, close-up or tabletop framing';
+
+const CLOSEUP_RETRY_CLAUSE =
+  'tight close-up of the product, hands, cup, device, or tabletop only, crop out walls, windows, storefronts, signs, menus, logos, and any readable text';
 
 function ensureNoTextClause(prompt: string): string {
   const clean = prompt.replace(/^["']|["']$/g, '').trim();
@@ -170,12 +199,46 @@ function ensureNoTextClause(prompt: string): string {
   const hasColor = /full color/i.test(clean) && /bright daylight/i.test(clean);
   const hasNoGray = /no grayscale/i.test(clean) && /no 3D render/i.test(clean);
   const hasNoUsd = /no US dollars/i.test(clean);
-  if (hasKoreanPerson && hasColor && hasNoGray && hasNoUsd) return clean;
+  const hasNoSign = /no signboard/i.test(clean) && /no logo/i.test(clean);
+  if (hasKoreanPerson && hasColor && hasNoGray && hasNoUsd && hasNoSign) return clean;
   return `${clean}. ${KOREAN_PHOTOREAL_CLAUSE}`;
 }
 
 function buildFallbackPrompt(industry: string, title: string, topic: string): string {
-  return `${KOREAN_PHOTOREAL_CLAUSE}, Korean ${industry || 'local business'} scene inspired by "${title || topic}", square 1:1, no watermark, no Caucasian people`;
+  return `${KOREAN_PHOTOREAL_CLAUSE}, indoor object or empathy scene such as a monitor desk, private treatment room, or warmly lit table for a ${stripIdentityKeywords(industry, '') || 'local business'}, square 1:1, no watermark, no Caucasian people`;
+}
+
+async function generateSignageSafeSquare(
+  ai: GoogleGenAI,
+  prompt: string,
+  title: string,
+  topic: string
+): Promise<Buffer | null> {
+  const first = await generateImagenSquare(ai, ensureNoTextClause(prompt));
+  if (first && !(await bufferHasBrandCollision(first))) {
+    return first;
+  }
+  if (first) {
+    console.warn('[MAGAZINE BG] Prominent signage detected, retrying close-up framing.');
+  }
+
+  const retryPrompt = ensureNoTextClause(
+    `${prompt}. ${CLOSEUP_RETRY_CLAUSE}. Scene: ${stripIdentityKeywords(title || topic) || 'indoor detail'}`
+  );
+  const retry = await generateImagenSquare(ai, retryPrompt);
+  if (retry && !(await bufferHasBrandCollision(retry))) {
+    return retry;
+  }
+  if (retry) {
+    console.warn('[MAGAZINE BG] Signage still visible after retry, dropping generated cut.');
+  }
+  return null;
+}
+
+async function bufferHasBrandCollision(buffer: Buffer): Promise<boolean> {
+  const mimeType = buffer[0] === 0x89 && buffer[1] === 0x50 ? 'image/png' : 'image/jpeg';
+  const inspection = await inspectBackgroundVisual({ buffer, mimeType });
+  return inspection.prominentSignage || inspection.readableText;
 }
 
 /**

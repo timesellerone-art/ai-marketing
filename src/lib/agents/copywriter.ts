@@ -3,8 +3,17 @@ import { supabaseAdmin } from '../supabase/admin';
 import { CopywriterGeminiSchema } from '../marketing/types';
 import type { CopywriterOutput, MarketingPost } from '../marketing/types';
 import { clampCoverTitle } from '../media/coverHeadline';
+import { dropDefaultExcludedSlides } from '../media/cardDisplay';
 import { formatPhotoVisionForPrompt, type PhotoVisionAnalysis } from '../media/photoVision';
 import { COMMON_STYLE_PROMPT_RULES } from './styleGuards';
+import {
+  BLOG_FEW_SHOT_EXAMPLES,
+  BLOG_STRUCTURE_PROMPT_RULES,
+  blogStyleWarning,
+  inspectBlogBodies,
+  isSponsorshipExplicitlyTrue,
+  finalizeBlogBody,
+} from './blogPipeline';
 
 /**
  * 카피라이터 에이전트 2 (Copywriter)
@@ -20,13 +29,13 @@ export async function runCopywriter(params: {
   criticFeedback?: string;
   previousDraft?: Partial<MarketingPost>;
   photoAnalysis?: PhotoVisionAnalysis | null;
-}): Promise<CopywriterOutput> {
+}): Promise<CopywriterOutput & { blog_style_warning?: string }> {
   const { workspaceId, topic, toneType, criticFeedback, previousDraft, photoAnalysis } = params;
 
   // 1. 브랜드 가이드라인 및 타겟 정보 조회
   const { data: workspace, error: workspaceError } = await supabaseAdmin
     .from('workspaces')
-    .select('id, name, industry, target_audience, target_url, value_proposition, forbidden_words')
+    .select('*')
     .eq('id', workspaceId)
     .single();
 
@@ -43,32 +52,33 @@ export async function runCopywriter(params: {
   // 숏폼 대본/장면 요약 생성을 수행하는 카피라이팅 에이전트는 최저가 경량 모델인 gemini-3.5-flash-lite로 고정합니다.
   const modelName = 'gemini-3.5-flash-lite';
 
-  // 2. 톤앤매너별 가이드라인 매핑
+  const sponsored = isSponsorshipExplicitlyTrue(workspace as Record<string, unknown>);
+
+  // 2. 톤앤매너별 가이드라인 매핑 (카드·숏폼·스레드 전용. 블로그/가이드는 고정 구조)
   let toneGuideline = '';
   switch (toneType) {
     case '사례경고형':
       toneGuideline = `
-- **사례경고형 스타일:** 독자가 경각심을 가질 수 있도록 실제 발생하기 쉬운 실패 사례, 오해, 실수 혹은 가상의 리얼한 사례로 원고를 시작하십시오.
-- "이런 실수를 하면 왜 손해를 보는지" 경고한 뒤, 브랜드가 제시하는 스마트한 솔루션을 자연스럽게 연결하십시오.
-- 감정에만 호소하지 않고 객관적인 문제 상황을 정확히 꼬집어야 합니다.
+- **사례경고형 스타일 (카드·숏폼·스레드만):** 실제 발생하기 쉬운 실수나 오해를 짧게 짚으십시오. 프로필에 없는 실패 사례를 지어내지 마십시오.
+- seo_content와 naver_content에는 이 톤의 경고 도입을 쓰지 말고, 고정 구조를 따르십시오.
 `;
       break;
     case '체크리스트형':
       toneGuideline = `
-- **체크리스트형 스타일:** 독자가 자신의 상태를 스스로 진단하거나 업무에 바로 써먹을 수 있는 구체적인 가이드 체크리스트(3~5개 문항) 형태로 내용을 기획하십시오.
-- 각 체크 항목은 구체적이고 실천 지향적이어야 하며, 독자가 진단 후 자연스럽게 자가 결핍을 느끼고 우리의 서비스를 찾도록 유도하십시오.
+- **체크리스트형 스타일 (카드·숏폼·스레드만):** 프로필에 있는 확인 포인트를 짧은 항목으로 정리할 수 있습니다.
+- seo_content와 naver_content에는 1·2·3 체크리스트를 쓰지 말고, 고정 구조를 따르십시오.
 `;
       break;
     case 'Q&A형':
       toneGuideline = `
-- **Q&A형 스타일:** 타겟 고객층이 일상이나 업무에서 실제로 가질 법한 가장 가려운 질문(Q)을 던지고, 이에 대해 직관적이고 명쾌한 정답 및 인사이트(A)를 주는 문답 형식으로 작성하십시오.
-- 단순 정보 나열이 아니라, "왜 그렇게 해야 하는지" 원리를 명쾌히 이해시켜 신뢰도를 높여야 합니다.
+- **Q&A형 스타일 (카드·숏폼·스레드만):** 타겟이 물을 법한 질문에 프로필 사실로만 답하십시오.
+- seo_content와 naver_content는 질문형 도입과 Q&A 소제목을 쓰지 말고, 고정 구조를 따르십시오.
 `;
       break;
     case '실제후기형':
       toneGuideline = `
-- **실제후기형 스타일:** 가상의 사용자가 서비스를 직접 이용해 보고 느낀 리얼한 성공 체험담, 전후 대비 효과(Before & After) 형식으로 작성하십시오.
-- "처음엔 반신반의했지만 이것을 도입한 후 이렇게 변했다"는 식의 스토리라인을 구어체로 풀어내 친근함과 몰입도를 극대화하십시오. AI 말투를 엄격하게 배제해야 합니다.
+- **실제후기형 스타일 (카드·숏폼·스레드만):** 프로필과 사진 facts에 있는 특징만 담백하게 전하십시오. 가상 후기나 전후 대비를 만들지 마십시오.
+- seo_content와 naver_content에도 같은 사실만 쓰고, 고정 구조를 따르십시오.
 `;
       break;
   }
@@ -85,17 +95,13 @@ export async function runCopywriter(params: {
    - 기존의 B2B 스타트업 마케팅 전용 페르소나나 "광고비 가성비 마케팅", "유기적 마케팅(Organic Marketing)", "자율형 AI 에이전트 마케터", "10배 트래픽 폭발", "스마트 시대가 열렸습니다" 같은 상투적이고 하드코딩된 로봇 같은 문구는 **모두 완전히 삭제하고 단 한 번도 삽입하지 마십시오**.
    - 오직 사용자가 입력한 브랜드 데이터(브랜드명: ${workspace.name}, 업종: ${workspace.industry}, 타겟 고객: ${workspace.target_audience}, 가치 제안: ${workspace.value_proposition})에 입각하여 해당 타겟 독자가 실제로 흥미를 가질 만한 실생활 주제와 관점으로만 글을 집필하십시오.
 
-2. **사람이 직접 쓴 것 같은 실생활 정보형 5단계 구조**:
-   모든 블로그/네이버 원고(\`seo_content\`, \`naver_content\`)는 반드시 다음 **5단계 흐름**을 명확히 따르며 자연스럽게 읽히도록 하십시오:
-   - **① 도입부 (공감대 형성)**: 딱딱한 정의나 설명 대신, 타겟 고객층(${workspace.target_audience})이 일상에서 실제로 마주하는 매우 구체적이고 현실감 있는 상황, 고민, 문제상황으로 차분하게 공감하며 시작합니다. (예: "전세 만기 3개월 전 집주인에게서 연락이 오면 어떻게 해야 할까?", "새로운 상품을 기획하고 있는데 상세페이지 문구 하나도 안 떠오를 때의 답답함" 등)
-   - **② 핵심 정보/기준 정리**: 독자가 당장 알아야 할 실질적인 유용한 정보, 구체적 기준, 타임라인, 법규, 팁, 주의사항 등을 전문적이면서도 쉽게 설명하여 정보 가치를 극대화합니다.
-   - **③ 실전 예시/자가 진단/체크리스트**: 독자가 자신의 실생활이나 업무에 즉시 복사해서 적용할 수 있는 구체적인 행동 양식 예시(실전 대화나 문자 템플릿, 점검 확인 항목 3~4가지 등)를 풍부하게 기획하십시오.
-   - **④ 자연스러운 브랜드 및 서비스 소개**: 글의 마지막 20% 영역 이전에는 광고성 문구를 절대 섞지 마십시오. 세부 정보가 충분히 제공된 후, 독자가 겪은 위 고민을 담백하게 해결할 수 있는 스마트한 도구로서 [${workspace.name}]을 소개하십시오. 이때, 과도한 미사여구(과장 광고)는 전면 배제하고, "무료로 3초 만에 완료", "소셜 계정 없이 즉시 확인", "직관적이고 간편한 설계" 등 실제 사용 시 대표적인 장점 위주로 솔직담백하게 서술하십시오.
-   - **⑤ 마무리**: 부담 없는 한 줄 요약 정리 및 행동 촉구 링크(CTA 마크다운 링크 포맷: [텍스트](${workspace.target_url}))를 기입해 자연스럽게 가치 전달을 마칩니다.
+2. **블로그/가이드 고정 구조**:
+${BLOG_STRUCTURE_PROMPT_RULES}
+${BLOG_FEW_SHOT_EXAMPLES}
 
-3. **최소 분량 규칙 및 풍부함 강제 (공백 포함 1,500자 ~ 2,200자 이상)**:
-   - 블로그 콘텐츠(\`seo_content\`, \`naver_content\`)는 수박 겉핥기식의 4문단짜리 짧은 단답형 글 작성을 **절대 금지**합니다. 
-   - 실질적 가치와 디테일이 풍부하게 묻어나도록 **공백 포함 최소 1,500자 이상에서 최대 2,200자 수준**으로 각 단락을 길고 내실 있게 확장해 서술하십시오.
+3. **분량**:
+   - \`seo_content\`와 \`naver_content\`는 한 줄 결론, 특징 2~3개, 방문 전 참고 1줄, 공식 링크로 끝냅니다.
+   - 프로필에 없는 이론·사례·체크리스트로 1,500자를 채우지 마십시오.
 
 4. **번역투 및 AI 클리셰 완전 금지**:
    - 절대 사용하지 말아야 할 부자연스러운 문구: "~하는 시대가 열렸습니다", "~를 권장해 드립니다", "~의 비밀을 누설해 드립니다", "~첫걸음으로", "革新(혁신)", "압도적", "완벽한 솔루션", "마법 같은", "혁신적인", "획기적인", "비약적인" 등.
@@ -103,7 +109,7 @@ export async function runCopywriter(params: {
 
 5. **자연스러운 구어체·호흡 (전 채널 공통)**:
    - 블로그, 카드뉴스, 숏폼, 스레드, 네이버 원고 모두 친구나 팔로워에게 말하듯 구어체(\`~해요\`, \`~거든요\`, \`~죠?\`)를 쓰고, 숨 쉬는 지점에 쉼표(,)를 넣으십시오.
-   - "~해줍니다", "~주었습니다", "힐링 요소", "매력 포인트", "~하셨나요?", "~좋아요." 같은 AI·문어체 표현은 쓰지 마십시오.
+   - "~해줍니다", "~주었습니다", "~랍니다", "공유해 드립니다", "자아내기에 충분", "힐링 요소", "매력 포인트", "~하셨나요?", "~적 있으신가요?", "잘 아실 겁니다", "~좋아요." 같은 AI·문어체 표현은 쓰지 마십시오.
 
 6. **철저한 금칙어 마스킹 (100% 무조건 회피)**:
    - 사용자 설정 금칙어 목록 [${forbiddenList.join(', ')}]에 속한 그 어떤 단어나 변형된 어휘도 본문의 제목, 내용, 태그 어디에서도 **단 한 번이라도 등장하면 절대로 안 됩니다**. 비평가 에이전트 검출 전에 완전히 회피하도록 자가 검열하십시오.
@@ -128,7 +134,7 @@ export async function runCopywriter(params: {
    - 숏폼 패키지 내에도 사용자가 지정한 브랜드 가치 제안 및 금칙어 목록이 엄격하게 지켜져야 합니다.
 
 8. **AI 상투어 및 특정 패턴 금지 (가독성 극대화)**:
-   - 본문 첫 문장에 "안녕하세요!", "오늘은 ~ 이야기를 가져왔어요", "반갑습니다" 같은 상투적인 인사말을 **절대 사용하지 마십시오**. 첫 문장부터 타겟 독자가 직면한 구체적인 실생활 고민이나 겪고 있는 곤란한 상황으로 즉시 바로 시작하십시오.
+   - 본문 첫 문장에 "안녕하세요!", "오늘은 ~ 이야기를 가져왔어요", "반갑습니다", "~적 있으신가요?", "잘 아실 겁니다" 같은 인사·질문형 도입을 **절대 사용하지 마십시오**. 블로그/가이드 첫 문장은 한 줄 결론이나 상황으로 시작하십시오.
    - 소제목(H2, H3)이나 본문 내에 "글을 마치며", "결론적으로", "마무리하며" 같은 진부한 단어 사용을 **엄격히 금지**합니다.
    - "~하더라고요", "~답니다"와 같은 특정 어미가 **연달아 2문장 이상 연속 반복되지 않도록** 하십시오. 문장 종결 어미를 다양하게 변주하여("~하는 편이 좋습니다", "~할 수 있습니다", "~인지 확인해야 합니다" 등) 리듬감 있고 전문적인 어조를 유지하십시오.
 
@@ -136,30 +142,37 @@ export async function runCopywriter(params: {
    - 브랜드 가치 제안 및 명세에 명시되어 있지 않은 구체적인 소요 시간(예: "3초 만에", "10초 만에", "5분 만에")을 임의로 날조하여 기재하지 마십시오. 시간적 성능을 강조하고 싶다면 반드시 "즉시", "빠르게", "지체 없이"와 같이 안전하고 정성적인 표현을 사용하십시오.
    - 본문에서 다룬 구체적인 고민/주제(예: '임대차계약 원상복구 특약')와 브랜드가 해결하는 솔루션(예: '해당 특약 조항의 유무와 핵심 요약 분석')이 어긋나지 않고 정확히 **1:1로 일관성 있게** 맞물려 서술되어야 합니다.
 
-10. **철저한 오탈자 방지 및 대가성 제휴 고지 자동 삽입**:
+10. **철저한 오탈자 방지 및 대가성 문구 제한**:
     - 브랜드 명세서에 포함된 주요 비즈니스 고유 명사나 핵심 단어(예: 이사, 청소, 인터넷, 보험, 렌탈 등)의 철자를 절대로 변형하거나 오타(예: 이샤, 정소 등)를 내지 말고 정확히 기입하십시오.
-    - 브랜드 가치 제안에 '대가성 고지' 또는 '제휴 고지' 필요성이 간접적으로 언급되어 있거나, 브랜드 소개를 포함하여 광고 성격이 있는 블로그/가이드 글의 경우, **글 맨 마지막 단락 최하단에 투명한 제휴/대가성 안내 고지 문구를 1줄 반드시 포함**하십시오. (예: "소정의 원고료를 지원받아 작성되었으나, 실제 정보를 기반으로 검증한 솔직한 가이드라인입니다.")
+    - 대가성/협찬 플래그가 명시적으로 true일 때만 고지 문구를 쓸 수 있습니다. 현재 플래그: ${sponsored ? 'true' : 'false'}.
+    - 플래그가 true가 아니면 대가성·협찬·제휴 고지를 **절대 넣지 마십시오**. 브랜드를 소개했다는 이유만으로 붙이지 마십시오.
+    - 병원·클리닉·부동산·법률·세무 업종에서는 실제 경험이 아닌 1인칭 후기("저 역시 ~ 달고 살면서도", "받고 나니 ~ 한결 가벼워지는")와 확정 효능·가격·수익 표현을 쓰지 마십시오.
+    - 프로필 가치 제안 원문을 본문 중간에 통째로 다시 붙이지 마십시오. 특징은 짧은 문장 2~3개로만 나누십시오.
 
-11. **고전환(High Conversion) CTA 앵커 텍스트**:
-    - 글 마지막에 들어가는 행동 촉구(CTA) 링크 텍스트를 단순하고 진부한 "[브랜드명 바로가기]"나 "[링크]"로 쓰지 마십시오.
-    - 반드시 사용자가 얻을 구체적인 혜택과 행동을 담아 매력적으로 기재하십시오.
-    - **권장 예시:** \`[회원가입 없이 내 계약서·고지서 무료로 분석해 보기 →](${workspace.target_url})\` 또는 \`[실시간으로 금칙어 필터링하고 내 상세페이지 글 윤문해 보기 →](${workspace.target_url})\`
+11. **본문 CTA 중복 금지**:
+    - 글 중간이나 마지막에 "아래 링크에서", "링크를 통해", "자세한 정보는", 프로필 특장점 원문 재인용 같은 CTA 문장을 넣지 마십시오.
+    - 본문 마지막에는 공식 URL만 남기고, 전환 안내는 페이지 하단 CTA에만 맡기십시오.
 
 12. **네이버 블로그 및 카페 전용 원고 특별 규칙 (naver_title, naver_content)**:
     - **절대 마크다운 문법 사용 금지:** \`naver_title\` 및 \`naver_content\` 필드를 기입할 때는 마크다운 기호(\`#\`, \`##\`, \`###\`, \`**\`, \`__\`, \`---\`, \`*\`, \`-\`, \`[텍스트](URL)\`)를 단 하나도 사용하지 마십시오. 완전한 순수 텍스트로만 나와야 합니다.
-    - **소제목 구분:** 문단을 구획하고 소제목을 나눌 때는 \`1. 소제목\` 또는 \`■ 소제목\` 또는 \`[소제목]\`처럼 사람이 네이버 스마트에디터에 글을 직접 작성할 때 쓰는 익숙하고 단정한 텍스트 기호와 빈 줄(줄바꿈)로만 소제목을 구분하십시오.
-    - **링크 표기:** 마크다운 링크 문법 \`[텍스트](URL)\` 사용을 철저히 배제하고, 자연스러운 안내 후 URL 주소(예: \`https://...\`)를 그대로 깔끔하게 단독 행으로 띄워 표기하십시오.
+    - **구조:** 소제목 번호 목록을 만들지 마십시오. 한 줄 결론, 특징 2~3개, 방문 전 참고 1줄, 공식 URL 순서로만 쓰십시오.
+    - **링크 표기:** 마크다운 링크 문법 \`[텍스트](URL)\` 사용을 철저히 배제하고, URL 주소(\`${workspace.target_url}\`)를 마지막 줄에 단독으로 표기하십시오.
 
 13. **카드뉴스 1번 표지 헤드라인 (블로그 제목 복붙 금지)**:
     - \`card_slides[0].title\`(1번 표지)은 SEO/블로그 긴 제목(\`seo_title\`)을 그대로 넣지 마십시오.
     - 반드시 **공백 포함 22자 이내**의 핵심만 남긴 2줄 요약 헤드라인으로 작성하십시오. 줄바꿈(\\n)으로 2줄을 나눠도 됩니다.
     - 예: "전세 만기 전\\n꼭 확인할 특약" (공백 포함 22자 이내). 2~5번 슬라이드 제목도 공백 포함 22자를 넘기지 마십시오.
+    - 각 슬라이드 \`evidence\`에는 제목·부제 아래 넣을 **한 줄 근거**를 쓰십시오. 워크스페이스 가치 제안·업종에 실제로 적힌 영업시간, 좌석, 메뉴 특징만 사용하고, 없으면 빈 문자열로 두십시오. 프로필에 없는 시간·좌석 수·메뉴명을 만들지 마십시오.
+    - "핵심 요약 & 실천하기" 아웃트로 카드와 빈 POINT 장은 만들지 마십시오. 슬라이드는 표지와 본문 장면만 남기십시오.
 
 14. **업체 정보 우선순위 고정 및 사용자 사진 결합 가이드**:
     - 만약 사용자가 촬영하여 업로드한 사진 정보가 첨부되거나 분석된 경우에도, **반드시 현재 워크스페이스에 등록된 업체 정보(브랜드명, 업종, 핵심 서비스, 타겟 고객, CTA URL)를 최우선 중심 주제이자 핵심 줄기**로 삼아 원고를 집필하십시오.
     - 사진 분석 내용은 업체 서비스를 뒷받침하고 신뢰성을 강화하는 실제 사례, 현장 스케치 등의 보조 맥락으로만 녹이십시오.
     - 사진 facts와 pricesOrRates에 있는 내용만 본문에 쓰고, uncertain 항목은 본문·카드·숏폼에 넣지 마십시오.
     - 사진에 없는 효능·보장·가격·조건은 업종과 무관하게 만들지 마십시오.
+    - 카드뉴스 1번 표지 제목, \`hook_variants\`, 각 장면 \`visual\`은 실제로 찍을 수 있는 장면과 같아야 합니다. 훅이 말하는 물건·손·실내 디테일과 visual이 같아야 하며, 다른 매장 외관·간판 컷과 섞지 마십시오.
+    - 업로드 사진 facts가 있으면 표지·훅·1번 visual을 사진에 보이는 피사체(제품, 손, 테이블, 내부 디테일)에 맞추십시오. 사진에 없는 노트북·간판·다른 상호를 훅에 넣지 마십시오.
+    - \`visual\`에는 매장 외관, 간판, 로고, 읽히는 메뉴판을 연출로 쓰지 마십시오. 클로즈업·테이블·손·제품 컷으로 쓰십시오.
 ${COMMON_STYLE_PROMPT_RULES}
 `;
 
@@ -231,7 +244,7 @@ ${revisionSection}
             responseMimeType: 'application/json',
             responseSchema: CopywriterGeminiSchema,
             temperature: 0.7, // 신뢰성과 유연성의 밸런스
-            maxOutputTokens: 8192, // 1500~2200자 이상의 고밀도 장문 출력이 중간에 뚝 끊기지 않도록 넉넉하게 확장
+            maxOutputTokens: 8192,
           },
         });
         if (response && response.text) {
@@ -271,8 +284,51 @@ ${revisionSection}
       result.naver_content = sanitizeNaverText(result.naver_content);
     }
 
+    result.seo_content = finalizeBlogBody({
+      text: result.seo_content || '',
+      targetUrl: workspace.target_url,
+      sponsored,
+      valueProposition: workspace.value_proposition,
+      industry: workspace.industry,
+      mode: 'guide',
+    });
+    result.naver_content = finalizeBlogBody({
+      text: result.naver_content || '',
+      targetUrl: workspace.target_url,
+      sponsored,
+      valueProposition: workspace.value_proposition,
+      industry: workspace.industry,
+      mode: 'naver',
+    });
+
+    let styleReport = inspectBlogBodies({
+      seoContent: result.seo_content,
+      naverContent: result.naver_content,
+      targetUrl: workspace.target_url,
+      sponsored,
+      industry: workspace.industry,
+      valueProposition: workspace.value_proposition,
+    });
+
+    // 금지어·상투어는 finalizeBlogBody의 코드 치환을 먼저 적용합니다.
+    // LLM 재작성은 오케스트레이터에서 최대 1회만 수행합니다.
+
     if (result.card_slides?.[0]?.title) {
       result.card_slides[0].title = clampCoverTitle(result.card_slides[0].title);
+    }
+    if (result.card_slides) {
+      const profile = `${workspace.value_proposition || ''} ${workspace.industry || ''}`;
+      result.card_slides = result.card_slides.map((slide) => {
+        const evidence = (slide.evidence || '').replace(/\s+/g, ' ').trim();
+        const grounded = evidence
+          .split(/[\s,./·]+/)
+          .filter((token) => token.length >= 2)
+          .some((token) => profile.includes(token));
+        return { ...slide, evidence: grounded ? evidence.slice(0, 28) : '' };
+      });
+    }
+    if (result.card_slides) {
+      result.card_slides = dropDefaultExcludedSlides(result.card_slides);
     }
     const lastSlide = result.card_slides?.[result.card_slides.length - 1];
     if (lastSlide?.title && workspace.name) {
@@ -283,7 +339,10 @@ ${revisionSection}
       lastScene.subtitle = lastScene.subtitle.split(workspace.name).join('').replace(/\s+/g, ' ').trim() || lastScene.subtitle;
     }
     
-    return result;
+    return {
+      ...result,
+      blog_style_warning: styleReport.failed ? blogStyleWarning(styleReport) : undefined,
+    };
   } catch (parseError: any) {
     throw new Error(`Failed to parse Copywriter JSON response: ${parseError.message}. Response was: ${responseText}`);
   }
