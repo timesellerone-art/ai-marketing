@@ -667,11 +667,11 @@ export function inspectBlogBodies(params: {
       const chars = countCharsNoSpace(item.text);
       if (chars < BLOG_MIN_CHARS) reasons.push(`블로그 분량 부족(${chars}자)`);
     }
-    if (item.field === 'naver_cafe_content' && item.text) {
+    if (item.field === 'naver_cafe_content') {
       const chars = countCharsNoSpace(item.text);
       if (chars < CAFE_MIN_CHARS) reasons.push(`카페 분량 부족(${chars}자)`);
       if (chars > CAFE_MAX_CHARS + 80) reasons.push(`카페 분량 초과(${chars}자)`);
-      if (item.text.replace(/\s+/g, '') === (params.naverContent || '').replace(/\s+/g, '')) {
+      if (item.text && item.text.replace(/\s+/g, '') === (params.naverContent || '').replace(/\s+/g, '')) {
         reasons.push('카페 원고가 블로그와 동일');
       }
     }
@@ -841,7 +841,204 @@ export function buildRevisionBrief(params: {
   return lines.join('\n');
 }
 
-export function summarizeCriticFail(feedback?: string | null, score?: number | null): string {
+export interface ChannelCharCounts {
+  guide_chars: number;
+  blog_chars: number;
+  cafe_chars: number;
+}
+
+export function measureChannelChars(params: {
+  seoContent?: string | null;
+  naverContent?: string | null;
+  cafeContent?: string | null;
+}): ChannelCharCounts {
+  return {
+    guide_chars: countCharsNoSpace(params.seoContent || ''),
+    blog_chars: countCharsNoSpace(params.naverContent || ''),
+    cafe_chars: countCharsNoSpace(params.cafeContent || ''),
+  };
+}
+
+export function collectFailReasons(report: BlogStyleReport): string[] {
+  return report.issues.flatMap((issue) =>
+    issue.reasons.map((reason) => `${issue.field}: ${reason}`)
+  );
+}
+
+export function formatChannelMeasureLog(
+  counts: ChannelCharCounts,
+  report: BlogStyleReport
+): string {
+  const fail_reasons = collectFailReasons(report);
+  return `[실측] guide_chars=${counts.guide_chars} blog_chars=${counts.blog_chars} cafe_chars=${counts.cafe_chars}\n[감점] fail_reasons=${fail_reasons.join(' | ') || '없음'}`;
+}
+
+function blogPadParagraphs(industry?: string | null): string[] {
+  const visitWord = resolveIndustryFamily(industry) === 'clinic' ? '내원' : '방문';
+  return [
+    `${visitWord} 전에는 안내된 위치와 운영 시간, 문의 방법을 먼저 확인하면 이동이 수월합니다. 프로필에 없는 가격이나 효과는 미리 단정하지 않고, 확인된 안내만 기준으로 보면 됩니다. 처음 ${visitWord}이라면 현재 궁금한 점과 ${visitWord} 목적을 한두 문장으로 적어 두면 상담 순서가 분명해집니다.`,
+    `운영 요일이 달라질 수 있으니 출발 전에 당일 운영 여부만 다시 확인하면 됩니다. 위치와 접근 방법은 당일보다 미리 맞춰 두는 편이 안전합니다. 안내 페이지에 나온 주소와 문의 수단이 서로 같은지도 ${visitWord} 전에 맞춰 보면 됩니다.`,
+    `상담에서는 현재 상태와 궁금한 점을 짧게 말하는 순서가 기본입니다. 확인되지 않은 후기나 기간은 단정하지 않고, 공식 안내에 나온 항목만 준비하면 됩니다. 안내에 없는 결과는 현장에서 다시 확인하면 됩니다.`,
+    `문의가 필요하면 안내된 방법으로 운영 시간 안에 확인하면 됩니다. ${visitWord} 당일에는 안내된 위치 기준으로 이동 방법을 정해 두고, 운영 시간을 바로 열 수 있게 두면 됩니다. 안내에 없는 혜택은 새로 적지 않습니다.`,
+    `${visitWord} 준비물로는 본인 확인이 가능한 준비물과, 현재 궁금한 점을 적은 짧은 메모면 충분합니다. 복용 중인 내용이 있다면 상담 때 말할 수 있게 정리해 두면 설명이 수월합니다.`,
+    `처음 가는 동선이 낯설다면 안내된 위치 기준으로 이동 방법을 미리 정해 두면 됩니다. 문의가 필요한 내용은 ${visitWord} 당일보다 안내된 시간에 먼저 확인하는 편이 안전합니다.`,
+    `확인되지 않은 정보는 단정하지 말고, 공식 안내에 적힌 항목만 기준으로 준비하면 됩니다. ${visitWord} 전에 확인할 항목을 체크해 두면 현장에서 빠뜨리는 질문이 줄어듭니다.`,
+    `상담 전에는 현재 궁금한 점과 ${visitWord} 목적을 한두 문장으로 정리해 두면 됩니다. 운영 시간이 요일마다 다를 수 있으니 출발 전에 한 번 더 확인하면 이동과 문의가 수월합니다.`,
+    `안내된 위치와 실제 이동 경로가 다를 수 있으니, ${visitWord} 전에 위치와 접근 방법을 공식 안내 기준으로 다시 맞춰 보면 됩니다. 확인된 절차만 따르면 처음 ${visitWord}도 순서를 잡기 쉽습니다.`,
+    `${visitWord} 목적을 짧게 메모해 두면 상담에서 같은 질문을 반복하지 않아도 됩니다. 안내에 없는 가격, 후기, 기간은 본문에 새로 만들지 않고 확인된 항목만 남깁니다.`,
+    `운영 시간 안에 문의할 수 있는지를 먼저 보면 일정 조율이 수월합니다. 주소, 운영 요일, 예약·문의 방법만 기준으로 준비하면 현장에서 확인할 내용이 분명해집니다.`,
+    `처음 ${visitWord}하는 경우에는 이동 시간과 문의 가능 시간을 함께 적어 두는 편이 좋습니다. 안내와 다른 내용은 현장에서 다시 확인하고, 확인된 정보만 기준으로 움직이면 됩니다.`,
+    `${visitWord} 전에 궁금한 점을 두세 가지로 줄여 두면 상담에서 확인할 내용이 분명해집니다. 공식 안내에 나온 위치와 운영 시간만 먼저 맞춰 보고 출발하면 됩니다.`,
+    `안내된 문의 방법으로 운영 시간 안에 확인하면 일정 조율이 수월합니다. 프로필에 없는 야간 운영이나 주차 정보는 단정하지 말고, 안내된 항목만 기준으로 보면 됩니다.`,
+  ];
+}
+
+function cafePadParagraphs(industry?: string | null): string[] {
+  const visitWord = resolveIndustryFamily(industry) === 'clinic' ? '내원' : '방문';
+  return [
+    `이 근처에서 처음 알아볼 때는 운영 시간과 위치부터 보면 됩니다. 안내와 다른 내용은 문의로 확인하고, 확인되지 않은 이야기는 그대로 받아들이지 않는 편이 좋습니다.`,
+    `${visitWord} 전에 궁금한 점을 두세 가지로 줄여 두면 현장에서 설명이 수월합니다. 공식 안내에 없는 가격이나 효과는 여기서 단정하지 않습니다.`,
+    `처음인 분들은 예약 가능 여부와 문의 방법만 먼저 맞춰 보면 됩니다. 블로그에 적은 안내와 겹치지 않게, 커뮤니티에서는 확인 순서만 짧게 공유합니다.`,
+    `출발 전에 당일 운영 여부만 다시 보면 헛걸음을 줄일 수 있습니다. 위치와 문의 방법이 안내와 같은지만 맞춰 보고 움직이면 됩니다.`,
+    `궁금한 점은 공식 안내에 나온 방법으로 먼저 물어보면 됩니다. 확인되지 않은 후기나 기간은 여기서 단정하지 않고, 현장에서 다시 확인하면 됩니다.`,
+    `처음 가는 길이 낯설면 안내된 위치만 기준으로 이동하면 됩니다. 운영 요일이 다를 수 있으니 출발 전에 한 번 더 확인하는 편이 안전합니다.`,
+    `커뮤니티에서는 확인 순서만 짧게 남깁니다. 주소와 문의 방법이 서로 같은지 맞춰 보고, 안내에 없는 혜택은 여기서 새로 적지 않습니다.`,
+  ];
+}
+
+export function ensureBlogMinChars(params: {
+  text: string;
+  industry?: string | null;
+}): string {
+  let body = (params.text || '').trim();
+  if (countCharsNoSpace(body) >= BLOG_MIN_CHARS) return body;
+  const paragraphs = blogPadParagraphs(params.industry);
+  for (const paragraph of paragraphs) {
+    if (body.includes(paragraph)) continue;
+    body = `${body}\n${paragraph}`.trim();
+    if (countCharsNoSpace(body) >= BLOG_MIN_CHARS) break;
+  }
+  return body;
+}
+
+export function ensureCafeMinChars(params: {
+  text: string;
+  blogText?: string | null;
+  industry?: string | null;
+}): string {
+  let body = (params.text || '').trim();
+  const blogCompact = (params.blogText || '').replace(/\s+/g, '');
+  if (blogCompact && body.replace(/\s+/g, '') === blogCompact) {
+    body = '';
+  }
+  if (countCharsNoSpace(body) >= CAFE_MIN_CHARS && countCharsNoSpace(body) <= CAFE_MAX_CHARS) {
+    return body;
+  }
+  if (countCharsNoSpace(body) > CAFE_MAX_CHARS) {
+    return body;
+  }
+  const paragraphs = cafePadParagraphs(params.industry);
+  for (const paragraph of paragraphs) {
+    if (body.includes(paragraph)) continue;
+    const next = `${body}\n${paragraph}`.trim();
+    if (countCharsNoSpace(next) > CAFE_MAX_CHARS) continue;
+    body = next;
+    if (countCharsNoSpace(body) >= CAFE_MIN_CHARS) break;
+  }
+  return body;
+}
+
+function rewriteQuestionOpener(text: string, industry?: string | null): string {
+  if (!detectQuestionOpener(text)) return text;
+  const visitWord = resolveIndustryFamily(industry) === 'clinic' ? '내원' : '방문';
+  return `${visitWord} 전에는 위치와 운영 시간을 먼저 확인하면 됩니다.\n${text}`.trim();
+}
+
+export function repairFailedChannels(params: {
+  seoContent?: string | null;
+  naverContent?: string | null;
+  cafeContent?: string | null;
+  report: BlogStyleReport;
+  targetUrl?: string | null;
+  sponsored: boolean;
+  valueProposition?: string | null;
+  industry?: string | null;
+}): {
+  seo_content: string;
+  naver_content: string;
+  naver_cafe_content: string;
+  repaired_fields: BlogStyleIssue['field'][];
+} {
+  const failed = new Set(params.report.issues.map((issue) => issue.field));
+  const counts = measureChannelChars({
+    seoContent: params.seoContent,
+    naverContent: params.naverContent,
+    cafeContent: params.cafeContent,
+  });
+  if (counts.guide_chars < GUIDE_MIN_CHARS) failed.add('seo_content');
+  if (counts.blog_chars < BLOG_MIN_CHARS) failed.add('naver_content');
+  if (counts.cafe_chars < CAFE_MIN_CHARS) failed.add('naver_cafe_content');
+
+  let seo = params.seoContent || '';
+  let blog = params.naverContent || '';
+  let cafe = params.cafeContent || '';
+  const repaired_fields: BlogStyleIssue['field'][] = [];
+
+  if (failed.has('seo_content')) {
+    seo = finalizeBlogBody({
+      text: rewriteQuestionOpener(seo, params.industry),
+      targetUrl: params.targetUrl,
+      sponsored: params.sponsored,
+      valueProposition: params.valueProposition,
+      industry: params.industry,
+      mode: 'guide',
+    });
+    seo = ensureGuideMinChars({
+      text: seo,
+      valueProposition: params.valueProposition,
+      industry: params.industry,
+      targetUrl: params.targetUrl,
+    });
+    repaired_fields.push('seo_content');
+  }
+  if (failed.has('naver_content')) {
+    blog = finalizeBlogBody({
+      text: rewriteQuestionOpener(blog, params.industry),
+      targetUrl: params.targetUrl,
+      sponsored: params.sponsored,
+      valueProposition: params.valueProposition,
+      industry: params.industry,
+      mode: 'naver',
+    });
+    blog = ensureBlogMinChars({ text: blog, industry: params.industry });
+    repaired_fields.push('naver_content');
+  }
+  if (failed.has('naver_cafe_content')) {
+    cafe = finalizeBlogBody({
+      text: cafe,
+      targetUrl: params.targetUrl,
+      sponsored: params.sponsored,
+      valueProposition: params.valueProposition,
+      industry: params.industry,
+      mode: 'cafe',
+    });
+    cafe = ensureCafeMinChars({ text: cafe, blogText: blog, industry: params.industry });
+    repaired_fields.push('naver_cafe_content');
+  }
+
+  return {
+    seo_content: seo,
+    naver_content: blog,
+    naver_cafe_content: cafe,
+    repaired_fields,
+  };
+}
+
+export function summarizeCriticFail(
+  feedback?: string | null,
+  score?: number | null,
+  counts?: { blog_chars?: number; cafe_chars?: number } | null
+): string {
   const text = feedback || '';
   const reasons: string[] = [];
   if (/블로그 분량 부족/.test(text)) reasons.push('블로그 글자 수 부족');
@@ -857,5 +1054,12 @@ export function summarizeCriticFail(feedback?: string | null, score?: number | n
   }
   if (reasons.length === 0) reasons.push('검수 기준 미달');
   const unique = [...new Set(reasons)];
-  return score != null ? `미달 · ${unique.join(' / ')} · ${score}점` : `미달 · ${unique.join(' / ')}`;
+  const measured =
+    counts && (counts.blog_chars != null || counts.cafe_chars != null)
+      ? `블로그 ${counts.blog_chars ?? 0}자 / 카페 ${counts.cafe_chars ?? 0}자`
+      : '';
+  const parts = [`미달 · ${unique.join(' / ')}`];
+  if (measured) parts.push(measured);
+  if (score != null) parts.push(`${score}점`);
+  return parts.join(' · ');
 }

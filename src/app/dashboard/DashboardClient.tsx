@@ -6,7 +6,8 @@ import type { Workspace, MarketingPost } from '../../lib/marketing/types';
 import AIChatWidget from './AIChatWidget';
 import { generateBrowserShortVideo } from '../../lib/media/browserVideoMaker';
 import { fillMissingSceneImageUrls, isUserUploadedImageUrl } from '../../lib/media/sceneImageFallbacks';
-import { finalizeBlogBody, isSponsorshipExplicitlyTrue, summarizeCriticFail } from '../../lib/agents/blogPipeline';
+import { countCharsNoSpace, finalizeBlogBody, isSponsorshipExplicitlyTrue, summarizeCriticFail } from '../../lib/agents/blogPipeline';
+import { TTS_PRONUNCIATION_VERSION } from '../../lib/media/ttsPronunciation';
 import { unpackNaverChannels } from '../../lib/agents/naverChannels';
 import { resolvePublicUrl, stripPlaceholderUrls } from '../../lib/media/placeholderUrl';
 import { visibleCardImageUrls } from '../../lib/media/cardDisplay';
@@ -21,6 +22,14 @@ import { Eye, MousePointerClick, TrendingUp, RotateCw, Settings, Play, Pause, Ch
 interface DashboardClientProps {
   workspace: Workspace;
   initialPosts: MarketingPost[];
+}
+
+function measurePostChannelChars(post: MarketingPost): { blog_chars: number; cafe_chars: number } {
+  const unpacked = unpackNaverChannels(post);
+  return {
+    blog_chars: countCharsNoSpace(unpacked.blogBody || post.naver_content || ''),
+    cafe_chars: countCharsNoSpace(unpacked.cafeBody || post.naver_cafe_content || ''),
+  };
 }
 
 export default function DashboardClient({ workspace, initialPosts }: DashboardClientProps) {
@@ -364,7 +373,7 @@ export default function DashboardClient({ workspace, initialPosts }: DashboardCl
 
       // 1단계: OpenAI High-Quality TTS API 호출 (캐싱 적용: 사용자가 '재생성'을 요청하지 않았고 기존 캐시가 있다면 즉시 재사용)
       let ttsAudios = undefined;
-      const ttsCacheKey = `${postId}::${ttsVoicePersona}::pron-v3`;
+      const ttsCacheKey = `${postId}::${ttsVoicePersona}::${TTS_PRONUNCIATION_VERSION}`;
       const cachedAudios = ttsAudiosCache[ttsCacheKey];
 
       if (cachedAudios && !forceRegenerate) {
@@ -971,7 +980,7 @@ export default function DashboardClient({ workspace, initialPosts }: DashboardCl
                   <th className="p-2.5 pl-4">주제 & 톤앤매너</th>
                   <th className="p-2.5">상태</th>
                   <th className="p-2.5">비평가 점수</th>
-                  <th className="p-2.5">수정이력</th>
+                  <th className="p-2.5 min-w-[220px]">수정이력</th>
                   <th className="p-2.5">발행 성과 링크</th>
                   <th className="p-2.5 pr-4 text-center">동작</th>
                 </tr>
@@ -1011,7 +1020,7 @@ export default function DashboardClient({ workspace, initialPosts }: DashboardCl
                     </td>
 
                     {/* 수정 이력 */}
-                    <td className="p-2.5 text-slate-500">
+                    <td className="p-2.5 text-slate-500 min-w-[220px]">
                       {post.status === 'failed' || post.critic_score === 0 ? (
                         <span className="text-rose-600 bg-rose-50 border border-rose-100 px-1.5 py-0.5 rounded text-[10px] font-medium">생성 실패</span>
                       ) : post.status === 'pending' ? (
@@ -1022,8 +1031,8 @@ export default function DashboardClient({ workspace, initialPosts }: DashboardCl
                             통과 · {post.critic_score}점
                           </span>
                         ) : (
-                          <span className="text-rose-600 bg-rose-50 border border-rose-100 px-1.5 py-0.5 rounded text-[10px] font-medium">
-                            {summarizeCriticFail(post.critic_feedback, post.critic_score)}
+                          <span className="inline-block max-w-[240px] whitespace-normal break-keep leading-snug text-rose-600 bg-rose-50 border border-rose-100 px-1.5 py-0.5 rounded text-[10px] font-medium">
+                            {summarizeCriticFail(post.critic_feedback, post.critic_score, measurePostChannelChars(post))}
                           </span>
                         )
                       ) : (

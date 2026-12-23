@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { synthesizeOpenAiSpeech } from '../../../../lib/media/openaiTts';
-import { toTtsSpeechText } from '../../../../lib/media/ttsPronunciation';
+import { forceTtsPronunciation } from '../../../../lib/media/ttsPronunciation';
 import { resolveVoicePersona } from '../../../../lib/media/ttsVoices';
 
 export async function POST(req: NextRequest) {
@@ -27,8 +27,8 @@ export async function POST(req: NextRequest) {
 
     const audios = await Promise.all(
       scenes.map(async (scene) => {
-        // 자막 caption은 원문을 유지하고, TTS 입력만 발음 보정문을 사용합니다.
-        const textToSpeak = toTtsSpeechText(scene.text || scene.caption || '');
+        // 자막 caption은 원문을 유지하고, TTS 호출 직전에 발음 맵을 강제 적용합니다.
+        const textToSpeak = forceTtsPronunciation(scene.text || scene.caption || '');
         if (!textToSpeak) {
           return { dataUrl: '', duration: 0 };
         }

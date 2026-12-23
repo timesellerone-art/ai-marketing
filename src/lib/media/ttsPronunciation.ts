@@ -1,11 +1,20 @@
+/** TTS 캐시 무효화용 발음 맵 버전. 맵을 바꾸면 함께 올립니다. */
+export const TTS_PRONUNCIATION_VERSION = 'pron-v4';
+
 /** 자막 원문은 유지하고, TTS 입력만 발음이 흔들리는 지명·고유명사를 보정합니다. */
-const PLACE_PRONUNCIATION: Array<[string, string]> = [
-  ['배방역', '배방 역'],
-  ['배방읍', '배방 읍'],
-  ['아산시', '아산 시'],
-  ['퇴근 후', '퇴근 후에,'],
-  ['퇴근후', '퇴근 후에,'],
-];
+const PLACE_PRONUNCIATION: Array<[string, string]> = (
+  [
+    ['바른걸음재활의학과', '바른 걸음 재활 의학과'],
+    ['바른걸음', '바른 걸음'],
+    ['재활의학과', '재활 의학과'],
+    ['배방역', '배방 역'],
+    ['배방읍', '배방 읍'],
+    ['아산시', '아산 시'],
+    ['아산점', '아산 점'],
+    ['퇴근 후', '퇴근 후에,'],
+    ['퇴근후', '퇴근 후에,'],
+  ] as Array<[string, string]>
+).sort((a, b) => b[0].length - a[0].length);
 
 /** 자막에는 영문 약자를 유지하고, TTS 입력만 한국어 발음으로 바꿉니다. */
 const ACRONYM_KO: Record<string, string> = {
@@ -73,4 +82,9 @@ export function toTtsSpeechText(text: string): string {
     next = next.split(from).join(to);
   }
   return next.replace(/\b[A-Z]{2,6}\b/g, (token) => ACRONYM_KO[token] || spellKoreanAcronym(token));
+}
+
+/** TTS 호출 직전에 발음 맵을 한 번 더 강제 적용합니다. */
+export function forceTtsPronunciation(text: string): string {
+  return toTtsSpeechText(text || '');
 }

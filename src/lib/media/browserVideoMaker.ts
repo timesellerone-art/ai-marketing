@@ -1,6 +1,6 @@
 import { Muxer, ArrayBufferTarget } from 'mp4-muxer';
 import { formatCoverHeadline } from './coverHeadline';
-import { toSubtitleDisplayText, toTtsSpeechText } from './ttsPronunciation';
+import { forceTtsPronunciation, toSubtitleDisplayText } from './ttsPronunciation';
 import { BGM_FADE_OUT_SEC, BGM_MIX_GAIN, resolveBgmSrc } from './bgmPresets';
 import { isUserUploadedImageUrl } from './sceneImageFallbacks';
 import { genreMood, isUsablePhotoUrl } from './genreMediaGuard';
@@ -389,20 +389,23 @@ export async function generateBrowserShortVideo(options: VideoMakerOptions): Pro
 
     let lastTriggeredSceneIdx = -1;
 
-    // 상단 고정 후킹 헤드라인 (영상 전체 주제) — 흰/노랑 2줄 쇼츠 룩
+    // 9:16 전용: 장면마다 큰 1줄 카피 + 하단 자막 1줄
     const overallTitle = (
       hookTitle ||
       scenes[0]?.subtitle ||
       (cardSlides && cardSlides[0]?.title) ||
       `${brandName} 마케팅 가이드`
     ).trim();
-    const headlineLines = splitHookHeadline(overallTitle);
-
-    // 장면별 쇼츠 자막 청크 사전 계산 (성우 호흡에 맞춰 12~15자 단위)
-    const sceneSubtitleChunks: string[][] = scenes.map((s, idx) => {
-      const fallback = cardSlides?.[idx]?.description || `${brandName}과 함께 성장하세요`;
-      const narration = toSubtitleDisplayText((s.narration || '').trim() || fallback);
-      return getShortSubtitleChunks(narration);
+    const sceneCopyLines = scenes.map((s, idx) => {
+      const lastSlideTitle = cardSlides?.[Math.max(0, (cardSlides?.length || 1) - 1)]?.title || '';
+      if (idx === scenes.length - 1) {
+        return lastSceneHeadline(s, brandName, valueLine, lastSlideTitle);
+      }
+      return toSubtitleDisplayText((s.subtitle || s.narration || overallTitle).trim());
+    });
+    const sceneSubtitleLines = scenes.map((s, idx) => {
+      const fallback = cardSlides?.[idx]?.description || `${brandName} 방문 전 안내`;
+      return toSubtitleDisplayText((s.subtitle || s.narration || fallback).trim());
     });
 
     // 8. 프레임별 정밀 타임라인 동기화 렌더링 루프 실행
@@ -452,7 +455,7 @@ export async function generateBrowserShortVideo(options: VideoMakerOptions): Pro
         if (typeof window !== 'undefined' && window.speechSynthesis) {
           try {
             window.speechSynthesis.cancel();
-            const text = toTtsSpeechText(scene.narration || scene.subtitle);
+            const text = forceTtsPronunciation(scene.narration || scene.subtitle);
             const utterance = new SpeechSynthesisUtterance(text);
             utterance.lang = 'ko-KR';
             utterance.rate = 1.0;
@@ -468,135 +471,16 @@ export async function generateBrowserShortVideo(options: VideoMakerOptions): Pro
       const fadeEase = 1 - Math.pow(1 - fadeLinear, 3); // ease-out
       const textSlideY = (1 - fadeEase) * 36;
 
-      if (useWebCodecs) {
-        const activeVid = loadedVideos[currentSceneIdx];
-        if (activeVid && activeVid.duration && Number.isFinite(activeVid.duration) && activeVid.duration > 0) {
-          await seekVideoElement(activeVid, timeInScene % activeVid.duration);
-        }
-      } else {
-        syncSceneVideo(loadedVideos, currentSceneIdx, timeInScene);
-      }
-
-      // 레이아웃 영역 고정: 상단 배너 / 중앙 4:5 카드 / 하단 자막 완전 분리
-      const CARD_W = 840;
-      const CARD_H = 1050;
-      const CARD_X = (width - CARD_W) / 2;
-      const CARD_Y = 340;
-      const HEAD_Y1 = 148;
-      const HEAD_Y2 = 214;
-      const SUB_Y = 1568;
-      const BRAND_BADGE_Y = 72;
+      // 9:16 전용 레이아웃: 그라데이션 배경 + 큰 1줄 카피 + 하단 자막 1줄
+      const COPY_Y = 860;
+      const SUB_Y = 1620;
+      const COPY_MAX_W = 920;
+      const SUB_MAX_W = 920;
+      const fontFamily = '"Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif';
 
       ctx.clearRect(0, 0, width, height);
+      drawThemeGradient(ctx, width, height, theme);
 
-      const isPhotoreal = photorealFlags[currentSceneIdx];
-      const fullBleed = !!(videoEl || (isPhotoreal && image));
-      const isLastScene = currentSceneIdx === scenes.length - 1;
-      const sceneCopyLines = splitHookHeadline(
-        (scene.subtitle || scene.narration || overallTitle).trim()
-      );
-      const lastSlideTitle = cardSlides?.[Math.max(0, (cardSlides?.length || 1) - 1)]?.title || '';
-      const lastCopyLines = splitHookHeadline(
-        lastSceneHeadline(scene, brandName, valueLine, lastSlideTitle)
-      );
-
-      if (fullBleed && (videoEl || image)) {
-        ctx.save();
-        const kenScale = videoEl ? 1.02 : 1.0 + progressInScene * 0.10;
-        const panX = videoEl ? 0 : Math.sin(progressInScene * Math.PI) * 28;
-        ctx.translate(width / 2 + panX, height / 2);
-        ctx.scale(kenScale, kenScale);
-        const cropAlign = !videoEl && isUserUploadedImageUrl(scenes[currentSceneIdx]?.imageUrl) ? 'center' : 'lower';
-        drawMediaCover(ctx, (videoEl || image) as CanvasImageSource, 0, 0, width, height, cropAlign);
-        ctx.restore();
-      } else {
-        drawEditorialStill(ctx, width, height, industry);
-      }
-
-      if (fullBleed) {
-        const overlayGrad = ctx.createLinearGradient(0, 0, 0, height);
-        overlayGrad.addColorStop(0, 'rgba(0, 0, 0, 0.55)');
-        overlayGrad.addColorStop(0.18, 'rgba(0, 0, 0, 0.15)');
-        overlayGrad.addColorStop(0.55, 'rgba(0, 0, 0, 0.05)');
-        overlayGrad.addColorStop(0.78, 'rgba(0, 0, 0, 0.35)');
-        overlayGrad.addColorStop(1, 'rgba(0, 0, 0, 0.72)');
-        ctx.fillStyle = overlayGrad;
-        ctx.fillRect(0, 0, width, height);
-      }
-
-      // ── 2층: 풀블리드가 아니면 중앙 4:5 카드. 이미지가 없으면 빈 박스를 그리지 않습니다. ──
-      if (!fullBleed && (videoEl || image)) {
-        ctx.save();
-        ctx.shadowColor = 'rgba(0, 0, 0, 0.55)';
-        ctx.shadowBlur = 48;
-        ctx.shadowOffsetY = 18;
-        ctx.fillStyle = '#0B1120';
-        drawRoundRect(ctx, CARD_X, CARD_Y, CARD_W, CARD_H, 32);
-        ctx.fill();
-        ctx.restore();
-
-        ctx.save();
-        ctx.beginPath();
-        drawRoundRect(ctx, CARD_X, CARD_Y, CARD_W, CARD_H, 32);
-        ctx.clip();
-
-        if (fadeLinear < 1 && (prevVideo || prevImage)) {
-          ctx.save();
-          ctx.globalAlpha = 1 - fadeEase;
-          drawSceneCardMedia(ctx, prevVideo, prevImage, CARD_X, CARD_Y, CARD_W, CARD_H, 1, 0, isLastScene);
-          ctx.restore();
-        }
-
-        ctx.save();
-        ctx.globalAlpha = fadeEase;
-        const kenScale = videoEl ? 1 : 1.0 + progressInScene * 0.04;
-        const panX = videoEl ? 0 : Math.sin(progressInScene * Math.PI) * 12;
-        drawSceneCardMedia(ctx, videoEl, image, CARD_X, CARD_Y, CARD_W, CARD_H, kenScale, panX, isLastScene);
-        ctx.restore();
-        ctx.restore();
-
-        ctx.save();
-        ctx.strokeStyle = 'rgba(255, 255, 255, 0.28)';
-        ctx.lineWidth = 3;
-        drawRoundRect(ctx, CARD_X, CARD_Y, CARD_W, CARD_H, 32);
-        ctx.stroke();
-        ctx.restore();
-      }
-
-      // ── 최상단 고정 브랜드 배지 (줌인 영향 없음) ──
-      if (brandName && brandName.trim()) {
-        ctx.save();
-        ctx.font = '800 38px "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif';
-        const badgeLabel = brandName.trim();
-        const badgePadX = 36;
-        const badgeW = Math.min(width - 80, ctx.measureText(badgeLabel).width + badgePadX * 2);
-        const badgeH = 64;
-        const badgeX = (width - badgeW) / 2;
-        const badgeY = BRAND_BADGE_Y - badgeH / 2;
-
-        ctx.shadowColor = 'rgba(0, 0, 0, 0.55)';
-        ctx.shadowBlur = 16;
-        ctx.shadowOffsetY = 6;
-        ctx.fillStyle = '#FFD600';
-        drawRoundRect(ctx, badgeX, badgeY, badgeW, badgeH, badgeH / 2);
-        ctx.fill();
-
-        ctx.shadowColor = 'transparent';
-        ctx.shadowBlur = 0;
-        ctx.shadowOffsetY = 0;
-        ctx.strokeStyle = '#1A1500';
-        ctx.lineWidth = 3;
-        drawRoundRect(ctx, badgeX, badgeY, badgeW, badgeH, badgeH / 2);
-        ctx.stroke();
-
-        ctx.fillStyle = '#111111';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(badgeLabel, width / 2, BRAND_BADGE_Y);
-        ctx.restore();
-      }
-
-      // ── 상단 헤드라인: 고정 좌표 + 등장 시 아래에서 위로 ease-out ──
       ctx.save();
       ctx.globalAlpha = fadeEase;
       ctx.translate(0, textSlideY);
@@ -604,43 +488,45 @@ export async function generateBrowserShortVideo(options: VideoMakerOptions): Pro
       ctx.textBaseline = 'middle';
       ctx.lineJoin = 'round';
       ctx.miterLimit = 2;
-      ctx.shadowColor = 'rgba(0, 0, 0, 0.85)';
-      ctx.shadowBlur = 12;
-      ctx.shadowOffsetX = 3;
-      ctx.shadowOffsetY = 4;
+      ctx.shadowColor = 'rgba(0, 0, 0, 0.55)';
+      ctx.shadowBlur = 10;
+      ctx.shadowOffsetY = 3;
 
-      const HEAD_MAX_W = 960;
-      const fontFamily = '"Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif';
-      const copyLines = isLastScene ? lastCopyLines : fullBleed ? sceneCopyLines : headlineLines;
-      copyLines.forEach((line, idx) => {
-        const y = idx === 0 ? HEAD_Y1 : HEAD_Y2;
-        let fontSize = 52;
-        ctx.font = `900 ${fontSize}px ${fontFamily}`;
-        while (fontSize > 44 && ctx.measureText(line).width > HEAD_MAX_W) {
-          fontSize -= 1;
-          ctx.font = `900 ${fontSize}px ${fontFamily}`;
-        }
-        ctx.strokeStyle = '#000000';
-        ctx.lineWidth = 10;
-        ctx.strokeText(line, width / 2, y);
-        ctx.fillStyle = idx === 0 ? '#FFFFFF' : '#FFD600';
-        ctx.fillText(line, width / 2, y);
-      });
+      const copyFit = fitOneLineText(
+        ctx,
+        sceneCopyLines[currentSceneIdx] || overallTitle,
+        COPY_MAX_W,
+        '900',
+        78,
+        44,
+        fontFamily
+      );
+      ctx.font = `900 ${copyFit.size}px ${fontFamily}`;
+      ctx.strokeStyle = '#000000';
+      ctx.lineWidth = 12;
+      ctx.strokeText(copyFit.line, width / 2, COPY_Y);
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillText(copyFit.line, width / 2, COPY_Y);
       ctx.restore();
 
-      // ── 하단 자막: 첫 어절 골드, 나머지 흰색 ──
-      const subChunks = sceneSubtitleChunks[currentSceneIdx] || [''];
-      const chunkIdx = Math.min(
-        subChunks.length - 1,
-        Math.max(0, Math.floor(progressInScene * subChunks.length))
-      );
-      const activeText = subChunks[chunkIdx] || '';
-
-      if (activeText) {
+      const subtitleRaw = sceneSubtitleLines[currentSceneIdx] || '';
+      if (subtitleRaw) {
         ctx.save();
         ctx.globalAlpha = fadeEase;
         ctx.translate(0, textSlideY);
-        drawHighlightedSubtitle(ctx, activeText, width / 2, SUB_Y, width);
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.lineJoin = 'round';
+        ctx.shadowColor = 'rgba(0, 0, 0, 0.7)';
+        ctx.shadowBlur = 8;
+        ctx.shadowOffsetY = 2;
+        const subFit = fitOneLineText(ctx, subtitleRaw, SUB_MAX_W, '800', 42, 28, fontFamily);
+        ctx.font = `800 ${subFit.size}px ${fontFamily}`;
+        ctx.strokeStyle = '#000000';
+        ctx.lineWidth = 8;
+        ctx.strokeText(subFit.line, width / 2, SUB_Y);
+        ctx.fillStyle = '#FFD600';
+        ctx.fillText(subFit.line, width / 2, SUB_Y);
         ctx.restore();
       }
 
@@ -939,6 +825,31 @@ function drawHighlightedSubtitle(
       x += widths[i] + gap;
     });
   });
+}
+
+function fitOneLineText(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  maxW: number,
+  fontWeight: string,
+  startSize: number,
+  minSize: number,
+  fontFamily: string
+): { line: string; size: number } {
+  let line = (text || '').replace(/\s+/g, ' ').trim();
+  let size = startSize;
+  ctx.font = `${fontWeight} ${size}px ${fontFamily}`;
+  while (size > minSize && ctx.measureText(line).width > maxW) {
+    size -= 2;
+    ctx.font = `${fontWeight} ${size}px ${fontFamily}`;
+  }
+  if (line && ctx.measureText(line).width > maxW) {
+    while (line.length > 1 && ctx.measureText(`${line}…`).width > maxW) {
+      line = line.slice(0, -1);
+    }
+    line = `${line}…`;
+  }
+  return { line, size };
 }
 
 function stripBrandName(text: string, brandName: string): string {

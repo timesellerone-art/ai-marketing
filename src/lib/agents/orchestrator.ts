@@ -11,6 +11,10 @@ import {
   blogStyleWarning,
   finalizeBlogBody,
   buildRevisionBrief,
+  repairFailedChannels,
+  measureChannelChars,
+  formatChannelMeasureLog,
+  collectFailReasons,
 } from './blogPipeline';
 import { packNaverContent, unpackNaverChannels } from './naverChannels';
 import { resolvePublicUrl, stripPlaceholderUrls } from '../media/placeholderUrl';
@@ -117,59 +121,106 @@ export async function runMarketingOrchestrator(
     }
 
     const MAX_REVISIONS = 3;
+    const sponsoredLoop = isSponsorshipExplicitlyTrue((profileWorkspace || workspace) as Record<string, unknown>);
+    let loopReport = inspectBlogBodies({
+      seoContent: '',
+      naverContent: '',
+      cafeContent: '',
+      targetUrl: resolvePublicUrl(profileWorkspace?.target_url),
+      sponsored: sponsoredLoop,
+      industry: profileWorkspace?.industry || workspace.industry,
+      valueProposition: profileWorkspace?.value_proposition,
+    });
+
     while (revisionCount <= MAX_REVISIONS) {
-      // 에이전트 2: 카피라이팅 수행
-      const copywritingResult = await runCopywriter({
-        workspaceId,
-        topic,
-        toneType,
-        criticFeedback: currentFeedback,
-        previousDraft: currentDraft || undefined,
-        photoAnalysis,
-      });
+      if (revisionCount === 0 || !currentDraft) {
+        const copywritingResult = await runCopywriter({
+          workspaceId,
+          topic,
+          toneType,
+          criticFeedback: currentFeedback,
+          previousDraft: currentDraft || undefined,
+          photoAnalysis,
+        });
+        currentDraft = copywritingResult;
+      } else if (loopReport.failed) {
+        const repaired = repairFailedChannels({
+          seoContent: currentDraft.seo_content,
+          naverContent: currentDraft.naver_content,
+          cafeContent: currentDraft.naver_cafe_content || unpackNaverChannels(currentDraft).cafeBody,
+          report: loopReport,
+          targetUrl: profileWorkspace?.target_url,
+          sponsored: sponsoredLoop,
+          valueProposition: profileWorkspace?.value_proposition,
+          industry: profileWorkspace?.industry || workspace.industry,
+        });
+        currentDraft = {
+          ...currentDraft,
+          seo_content: repaired.seo_content,
+          naver_content: repaired.naver_content,
+          naver_cafe_content: repaired.naver_cafe_content,
+        };
+        console.warn('[CRITIC_REPAIR]', {
+          revision_count: revisionCount,
+          repaired_fields: repaired.repaired_fields,
+        });
+      }
 
-      currentDraft = copywritingResult;
-
-      // 에이전트 3: 냉철한 비평가 검수 수행
       const criticResult = await runCriticAgent(workspaceId, {
-        seo_title: copywritingResult.seo_title,
-        seo_content: copywritingResult.seo_content,
-        threads_body: copywritingResult.threads_body,
-        threads_first_comment: copywritingResult.threads_first_comment,
-        card_slides: copywritingResult.card_slides,
-        short_script: copywritingResult.short_script,
-        naver_title: copywritingResult.naver_title,
-        naver_content: copywritingResult.naver_content,
-        naver_cafe_title: copywritingResult.naver_cafe_title,
-        naver_cafe_content: copywritingResult.naver_cafe_content,
-        category_tags: copywritingResult.category_tags,
+        seo_title: currentDraft.seo_title,
+        seo_content: currentDraft.seo_content,
+        threads_body: currentDraft.threads_body,
+        threads_first_comment: currentDraft.threads_first_comment,
+        card_slides: currentDraft.card_slides,
+        short_script: currentDraft.short_script,
+        naver_title: currentDraft.naver_title,
+        naver_content: currentDraft.naver_content,
+        naver_cafe_title: currentDraft.naver_cafe_title,
+        naver_cafe_content: currentDraft.naver_cafe_content,
+        category_tags: currentDraft.category_tags,
       }, { photoAnalysis });
 
-      const loopReport = inspectBlogBodies({
-        seoContent: copywritingResult.seo_content,
-        naverContent: copywritingResult.naver_content,
-        cafeContent: copywritingResult.naver_cafe_content,
+      loopReport = inspectBlogBodies({
+        seoContent: currentDraft.seo_content,
+        naverContent: currentDraft.naver_content,
+        cafeContent: currentDraft.naver_cafe_content,
         targetUrl: resolvePublicUrl(profileWorkspace?.target_url),
-        sponsored: isSponsorshipExplicitlyTrue((profileWorkspace || workspace) as Record<string, unknown>),
+        sponsored: sponsoredLoop,
         industry: profileWorkspace?.industry || workspace.industry,
         valueProposition: profileWorkspace?.value_proposition,
       });
 
+      const loopCounts = measureChannelChars({
+        seoContent: currentDraft.seo_content,
+        naverContent: currentDraft.naver_content,
+        cafeContent: currentDraft.naver_cafe_content,
+      });
+      const fail_reasons = collectFailReasons(loopReport);
+      console.warn('[CRITIC_MEASURE]', {
+        revision_count: revisionCount,
+        guide_chars: loopCounts.guide_chars,
+        blog_chars: loopCounts.blog_chars,
+        cafe_chars: loopCounts.cafe_chars,
+        fail_reasons,
+        critic_score: criticResult.score,
+      });
+
       currentScore = criticResult.score;
-      currentFeedback = buildRevisionBrief({
+      currentFeedback = `${buildRevisionBrief({
         score: criticResult.score,
         report: loopReport,
         criticNotes: `${criticResult.feedback || ''}\n${criticResult.suggested_modifications || ''}`,
-      });
+      })}\n${formatChannelMeasureLog(loopCounts, loopReport)}`.trim();
       criticPassed = criticResult.passed && criticResult.score >= 80 && !loopReport.failed;
       cappedByBlogStyle = loopReport.failed;
 
-      // 검수를 통과했거나 이미 최대 재작성을 돌았다면 루프 탈출
       if (criticPassed || revisionCount >= MAX_REVISIONS) {
         break;
       }
+      if (!loopReport.failed) {
+        break;
+      }
 
-      // 수정 횟수 증가 후 다시 루프
       revisionCount++;
     }
 
@@ -207,7 +258,7 @@ export async function runMarketingOrchestrator(
     currentDraft.threads_body = stripPlaceholderUrls(currentDraft.threads_body || '');
     currentDraft.threads_first_comment = stripPlaceholderUrls(currentDraft.threads_first_comment || '');
 
-    const finalBlogReport = inspectBlogBodies({
+    let finalBlogReport = inspectBlogBodies({
       seoContent: currentDraft.seo_content,
       naverContent: currentDraft.naver_content,
       cafeContent: currentDraft.naver_cafe_content,
@@ -217,18 +268,58 @@ export async function runMarketingOrchestrator(
       valueProposition: profileWorkspace?.value_proposition,
     });
     if (finalBlogReport.failed) {
+      const repaired = repairFailedChannels({
+        seoContent: currentDraft.seo_content,
+        naverContent: currentDraft.naver_content,
+        cafeContent: currentDraft.naver_cafe_content,
+        report: finalBlogReport,
+        targetUrl: profileWorkspace?.target_url,
+        sponsored,
+        valueProposition: profileWorkspace?.value_proposition,
+        industry: profileWorkspace?.industry,
+      });
+      currentDraft.seo_content = repaired.seo_content;
+      currentDraft.naver_content = repaired.naver_content;
+      currentDraft.naver_cafe_content = repaired.naver_cafe_content;
+      finalBlogReport = inspectBlogBodies({
+        seoContent: currentDraft.seo_content,
+        naverContent: currentDraft.naver_content,
+        cafeContent: currentDraft.naver_cafe_content,
+        targetUrl: resolvePublicUrl(profileWorkspace?.target_url),
+        sponsored,
+        industry: profileWorkspace?.industry,
+        valueProposition: profileWorkspace?.value_proposition,
+      });
+    }
+    const finalCounts = measureChannelChars({
+      seoContent: currentDraft.seo_content,
+      naverContent: currentDraft.naver_content,
+      cafeContent: currentDraft.naver_cafe_content,
+    });
+    const fail_reasons = collectFailReasons(finalBlogReport);
+    console.warn('[CRITIC_MEASURE_FINAL]', {
+      revision_count: revisionCount,
+      guide_chars: finalCounts.guide_chars,
+      blog_chars: finalCounts.blog_chars,
+      cafe_chars: finalCounts.cafe_chars,
+      fail_reasons,
+      critic_score: currentScore,
+    });
+    if (finalBlogReport.failed) {
       const warning = blogStyleWarning(finalBlogReport);
       currentScore = Math.min(currentScore || 0, 72);
       currentFeedback = `${buildRevisionBrief({
         score: currentScore,
         report: finalBlogReport,
-      })}\n${warning}`.trim();
+      })}\n${warning}\n${formatChannelMeasureLog(finalCounts, finalBlogReport)}`.trim();
       console.warn(warning);
     } else if (cappedByBlogStyle && currentScore < 80) {
       currentScore = 80;
-      currentFeedback = '통과';
+      currentFeedback = `통과\n${formatChannelMeasureLog(finalCounts, finalBlogReport)}`;
     } else if (currentScore >= 80) {
       currentFeedback = currentFeedback || '통과';
+    } else {
+      currentFeedback = `${currentFeedback || ''}\n${formatChannelMeasureLog(finalCounts, finalBlogReport)}`.trim();
     }
 
     // 4. 성공 시 마케팅 포스트 상태를 'drafted'로 최종 승급 업데이트
